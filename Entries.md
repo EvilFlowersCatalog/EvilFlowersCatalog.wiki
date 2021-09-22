@@ -7,3 +7,9 @@ Redis instance is defined using these environment variables:
 - `REDIS_HOST`
 - `REDIS_PORT`
 - `REDIS_DATABASE`
+
+Celery instance is defined using these environment variables:
+
+- `CELERY_BROKER_URL`
+
+Celery broker is suppose to use different celery database as rest of the application.
