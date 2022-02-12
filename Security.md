@@ -19,11 +19,76 @@ You can choose from the two authentication flows (both of them uses [JWT](https:
 
 ### Access Token
 
-You can create short-live `5min` **access** which can be renewed by **refresh** token which expires after `24h`.
+You can create short-live `5min` **access** token which can be renewed by **refresh** token which expires after `24h`.
+
+#### Create access and refresh token
+
+```shell
+curl --request POST \
+  --url http://127.0.0.1:8000/api/v1/token \
+  --header 'Content-Type: application/json' \
+  --data '{
+	"username": "arthur.dent@example.com",
+	"password": "admin"
+}'
+```
+
+```json
+{
+	"response": {
+		"access_token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwOi8vMTI3LjAuMC4xOjgwMDAiLCJzdWIiOiIwZDg3ZjZkOS00ZjExLTQwNmMtYTcxMi01OGM5YmYxNjk2ODIiLCJpYXQiOjE2NDQ2ODI3MTYsInR5cGUiOiJhY2Nlc3MiLCJleHAiOjE2NDQ2ODMwMTZ9.gaO-8fWFskOLLQYeF_DPQMqGuAyPjNXA-mkvyRjdXh-CAkjsiXLgbHjWsS8P39wX2sDorHVOGHfTcOt9wUcpkwYUeuJ4GYeYRx1sLr9QIcf3XuJMYOJaobQXgcB_oUsRA8mK83jJ9dBurKxL6kXao8HqYE5kprp4dKMTzQNcNjluPQQEqYkKkvIwLOCfgjANSwn5NrvslyBsiVaKPE04bWAzFWYgutLRyyYKOyFSYWUgh1wki3KEVuLl1_jh4gzX3FbZKlYq1bJp8PpDRK3GLnq7o_vtWJOsiMCFZATrFjdE4SnAneulTqMU0l2-TQ8_t8l9kIHN6M6iEH4hw1RFiA",
+		"refresh_token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwOi8vMTI3LjAuMC4xOjgwMDAiLCJzdWIiOiIwZDg3ZjZkOS00ZjExLTQwNmMtYTcxMi01OGM5YmYxNjk2ODIiLCJpYXQiOjE2NDQ2ODI3MTYsInR5cGUiOiJyZWZyZXNoIiwianRpIjoiNDJiOGUxZjQtYjIwYi00YWYxLTk5YjQtZmIzZGVmNzA0MDZmIiwiZXhwIjoxNjQ0Njg4NzE2fQ.PmF7rA8W-OFPdpB2KDp4i1yDItpLmxVqKkT4--L090QurYXDHglvmvpwvv56Q9C1m0MCN-j063MlFsInrLSY3Wm164TAqUzmSlBNd4cDofpv9jeANGbezP2_jMH4DlJMeX2vkd7XaoTQTRIoAlBLJpMsuWUewXUnZbhUqqoK4KGDeWD7d-ulDLBylzWPdcF9ddSV6nhhktK2uIL0qMRH9O-OwHo2nxe7RFCZzsdl_mYNsI0j0Y61Ojfou02iSEa_CumiKqzgK1Xecx9nGPVvFebCfgdxoQjuulG4pWpnVyJWMVFbnOxvUuXbpXNIKPW9tdmPQdH_h86AXfzOmjLsZQ"
+	}
+}
+```
+
+#### Refresh access token
+
+```shell
+curl --request POST \
+  --url http://127.0.0.1:8000/api/v1/token/refresh \
+  --header 'Content-Type: application/json' \
+  --data '{
+	"refresh": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwOi8vMTI3LjAuMC4xOjgwMDAiLCJzdWIiOiIwZDg3ZjZkOS00ZjExLTQwNmMtYTcxMi01OGM5YmYxNjk2ODIiLCJpYXQiOjE2NDQ2ODI3MTYsInR5cGUiOiJyZWZyZXNoIiwianRpIjoiNDJiOGUxZjQtYjIwYi00YWYxLTk5YjQtZmIzZGVmNzA0MDZmIiwiZXhwIjoxNjQ0Njg4NzE2fQ.PmF7rA8W-OFPdpB2KDp4i1yDItpLmxVqKkT4--L090QurYXDHglvmvpwvv56Q9C1m0MCN-j063MlFsInrLSY3Wm164TAqUzmSlBNd4cDofpv9jeANGbezP2_jMH4DlJMeX2vkd7XaoTQTRIoAlBLJpMsuWUewXUnZbhUqqoK4KGDeWD7d-ulDLBylzWPdcF9ddSV6nhhktK2uIL0qMRH9O-OwHo2nxe7RFCZzsdl_mYNsI0j0Y61Ojfou02iSEa_CumiKqzgK1Xecx9nGPVvFebCfgdxoQjuulG4pWpnVyJWMVFbnOxvUuXbpXNIKPW9tdmPQdH_h86AXfzOmjLsZQ"
+}'
+```
+
+```json
+{
+	"response": {
+		"access_token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwOi8vMTI3LjAuMC4xOjgwMDAiLCJzdWIiOiIwZDg3ZjZkOS00ZjExLTQwNmMtYTcxMi01OGM5YmYxNjk2ODIiLCJpYXQiOjE2NDQ2ODI3MjQsInR5cGUiOiJhY2Nlc3MiLCJleHAiOjE2NDQ2ODMwMjR9.NvgY5A4q-M1XTD1pZHVmTpii2Jgmccstv0nrolqwje8ZNecMSSGksTbdD3m3k58QJ4OKq3CDZdaN3eUybIZxxx3f9Ovr2LqichGIjC13sFC6M0gV2lVggMF13QiiaqIPgGyR1svNHKdF8Li4AlNJJLWKEGiNtVfwAcTZ-nFNtMOlJKhWNfrwzjSMJioL-tyoxYI-UikkqF0OSaTinfaf6JNED2X5jEn0trUwWkRBkXKnAocDi7I4jVClwi4NDEkueT1RaTrXgo5fG4Gojw1d0ugWZsTcpau5PsC7Kvc7HRyxWyjpbgySwEUZF-um_tuT0vA9W-3gN-FvsHMXW-F7cA"
+	}
+}
+```
 
 ### API Keys
 
 You can create `POST /api/v1/api_keys` revocable long-live **API keys** with no expiration.
+
+```shell
+curl --request POST \
+  --url http://127.0.0.1:8000/api/v1/api_keys \
+  --header 'Authorization: Basic YXJ0aHVyLmRlbnRAZXhhbXBsZS5jb206YWRtaW4=' \
+  --header 'Content-Type: application/json' \
+  --data '{
+	"name": "My API key"
+}'
+```
+
+```json
+{
+	"response": {
+		"id": "33b3e34a-23fe-4310-a161-9087d7afd258",
+		"user_id": "d35ccc4b-5562-4011-9a64-101c1ea50b7e",
+		"name": "My API key",
+		"is_active": true,
+		"last_seen_at": null,
+		"created_at": "2022-02-12T15:52:56.730Z",
+		"updated_at": "2022-02-12T15:52:56.730Z",
+		"token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwOi8vMTI3LjAuMC4xOjgwMDAiLCJzdWIiOiJkMzVjY2M0Yi01NTYyLTQwMTEtOWE2NC0xMDFjMWVhNTBiN2UiLCJpYXQiOjE2NDQ2ODExNzYsInR5cGUiOiJhcGlfa2V5IiwianRpIjoiMzNiM2UzNGEtMjNmZS00MzEwLWExNjEtOTA4N2Q3YWZkMjU4In0.RlFOMB7R8WpsxLDQEqASC4JoQaAqMq0PtVBAb6OadfSHTCNawsSrva2DfIXwZPwSZsOE4DLAywbDFiy6y7NqZb32s9cr_s5wBcVGOpThjqLPRb86f5zwLkbq-5Bg8ILkgRF0EL5MGHbBTNsf_9pcS3UXOxZOSy5WTDoziUY6h74g3H9H2gCkVmravOBC9MzZs3bTdifbvnP-_O-kd3C5pU7AzTt2qZjIqUvU05l_TcZiaSbunUM3fBcWuB0Ga83WnbE0vHdsLXbT8nXTzjJtLMeMF5bgu7XzOykjbwbaJHtLrce1hX_whF_Ur87ugaCEFxAfH-sS0_IkP66Qqh33ug"
+	}
+}
+```
 
 # Authorization model
 
@@ -31,7 +96,7 @@ There is a m:n relationship between `User` and `Catalog` entities which is descr
 
 - `read`: read-only access to **all** `Entry` objects inside of the `Catalog`,
 - `write`: user can create and manage it's own `Entry` objects inside the `Catalog`
-- `manage`: 
+- `manage`: user can manage all `Entries` inside the `Catalog`
 
 ---
 Full HTTP examples are present in the [Insomnia collection](https://insomnia.rest/run/?label=EvilFlowers%20Catalog&uri=https%3A%2F%2Fgithub.com%2FEvilFlowersCatalog%2FEvilFlowersCatalog%2Fblob%2Fmaster%2Fdocs%2FInsomnia_EvilFlowers.json)
