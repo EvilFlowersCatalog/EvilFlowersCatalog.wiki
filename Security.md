@@ -98,5 +98,19 @@ There is a m:n relationship between `User` and `Catalog` entities which is descr
 - `write`: user can create and manage it's own `Entry` objects inside the `Catalog`
 - `manage`: user can manage all `Entries` inside the `Catalog`
 
+# Default settings
+
+```python
+SECURED_VIEW_JWT_ALGORITHM = 'RS256'
+SECURED_VIEW_JWK = os.getenv('SECURED_VIEW_JWK')
+SECURED_VIEW_JWT_ACCESS_TOKEN_EXPIRATION = timedelta(
+    minutes=int(os.getenv('SECURED_VIEW_JWT_ACCESS_TOKEN_EXPIRATION', 5))
+)
+SECURED_VIEW_JWT_REFRESH_TOKEN_EXPIRATION = timedelta(
+    minutes=int(os.getenv('SECURED_VIEW_JWT_REFRESH_TOKEN_EXPIRATION', 60 * 24))
+)
+```
+
+
 ---
 Full HTTP examples are present in the [Insomnia collection](https://insomnia.rest/run/?label=EvilFlowers%20Catalog&uri=https%3A%2F%2Fgithub.com%2FEvilFlowersCatalog%2FEvilFlowersCatalog%2Fblob%2Fmaster%2Fdocs%2FInsomnia_EvilFlowers.json)
