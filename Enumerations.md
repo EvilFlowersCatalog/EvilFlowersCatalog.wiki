@@ -5,6 +5,9 @@
 
 # Permissions
 
-- `add_apikey`
-- `add_catalog`
-- `add_feed`
+- `core.add_user`: create new user
+- `core.view_user`: list other users than self
+- `core.change_user`: edit other users than self
+- `core.delete_user`: delete other users
+- `core.add_catalog`: create new catalog
+- `add_apikey`: create API key (long-live access token without expiration)
