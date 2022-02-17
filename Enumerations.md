@@ -6,3 +6,5 @@
 # Permissions
 
 - `add_apikey`
+- `add_catalog`
+- `add_feed`
