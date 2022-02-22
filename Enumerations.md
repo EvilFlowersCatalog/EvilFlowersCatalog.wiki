@@ -10,4 +10,4 @@
 - `core.change_user`: edit other users than self
 - `core.delete_user`: delete other users
 - `core.add_catalog`: create new catalog
-- `add_apikey`: create API key (long-live access token without expiration)
+- `core.add_apikey`: create API key (long-live access token without expiration)
