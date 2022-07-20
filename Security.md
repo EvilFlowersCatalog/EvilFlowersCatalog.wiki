@@ -126,6 +126,7 @@ Configuration is stored inside of the `auth_sources`.`content` database column. 
 {
   "URI": "ldap://ldap.example.com",
   "FILTER": "(&(objectClass=user)(userPrincipalName={username}))",
+  "BIND": "{username}",
   "ROOT_DN": "ou=EvilFlowers,dc=example,dc=com",
   "GROUP_MAP": {
     "CN=EvilFlowersAssistant,OU=EvilFlowers,DC=example,DC=com": "assistant"
@@ -142,6 +143,7 @@ Configuration is stored inside of the `auth_sources`.`content` database column. 
 
 - `URI`: server URI,
 - `FILTER`: filter which is used to retrieve user profile from LDAP tree using his username,
+- `BIND`: string used for LDAP [binding](https://www.python-ldap.org/en/python-ldap-3.4.2/reference/ldap.html#ldap.LDAPObject.bind),
 - `ROOT_DN`: root DN,
 - `GROUP_MAP`: mapping between LDAP groups and `auth_groups`,
 - `USER_ATTR_MAP`: mapping between LDAP user and `users`,
