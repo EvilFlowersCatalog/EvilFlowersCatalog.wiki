@@ -111,6 +111,41 @@ SECURED_VIEW_JWT_REFRESH_TOKEN_EXPIRATION = timedelta(
 )
 ```
 
+# Authentication sources
+
+Server currently supports two authentication sources which are configured in `auth_sources` database table:
+
+- `database`: users from `users` database table,
+- `ldap`: LDAPv3 compatible source.
+
+## LDAP
+
+Configuration is stored inside of the `auth_sources`.`content` database column. Example configuration is listed bellow. All groups and properties are mapped according to the LDAP server. **If you change values manually they will be overwritten on the next user login**.
+
+```json
+{
+  "URI": "ldap://ldap.example.com",
+  "FILTER": "(&(objectClass=user)(userPrincipalName={username}))",
+  "ROOT_DN": "ou=EvilFlowers,dc=example,dc=com",
+  "GROUP_MAP": {
+    "CN=EvilFlowersAssistant,OU=EvilFlowers,DC=example,DC=com": "assistant"
+  },
+  "USER_ATTR_MAP": {
+    "name": "givenName",
+    "surname": "sn"
+  },
+  "SUPERADMIN_GROUP": "CN=EvilFlowersAdmin,OU=EvilFlowers,DC=example,DC=com"
+}
+```
+
+**Properties**:
+
+- `URI`: server URI,
+- `FILTER`: filter which is used to retrieve user profile from LDAP tree using his username,
+- `ROOT_DN`: root DN,
+- `GROUP_MAP`: mapping between LDAP groups and `auth_groups`,
+- `USER_ATTR_MAP`: mapping between LDAP user and `users`,
+- `SUPERADMIN_GROUP`: if LDAP user is member of this group, the `users.is_superadmin` is set to `true`.
 
 ---
 Full HTTP examples are present in the [Insomnia collection](https://insomnia.rest/run/?label=EvilFlowers%20Catalog&uri=https%3A%2F%2Fgithub.com%2FEvilFlowersCatalog%2FEvilFlowersCatalog%2Fblob%2Fmaster%2Fdocs%2FInsomnia_EvilFlowers.json)
