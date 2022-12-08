@@ -1,0 +1,14 @@
+# Introduction
+
+EvilFlowers currently supports two types of storage:
+
+- `apps.files.storage.FileSystemStorage`: Files are stored on local filesystem
+- `apps.files.storage.S3Storage`: Files are stored on S3 compatible storage
+
+Storage drivers are configured using `STORAGE_DRIVER` setting (configurable also as a environment variable) which contains a path to the driver class. Each storage driver require additional configuration defined in chapter bellow. Default driver is `apps.files.storage.FileSystemStorage`.
+
+# Storage types
+
+## FileSystemStorage
+
+## S3Storage
