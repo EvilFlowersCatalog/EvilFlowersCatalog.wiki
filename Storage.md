@@ -7,7 +7,7 @@ EvilFlowers currently supports two types of storage:
 
 Storage drivers are configured using `STORAGE_DRIVER` setting (configurable also as a environment variable) which contains a path to the driver class. Each storage driver require additional configuration defined in chapter bellow. Default driver is `apps.files.storage.FileSystemStorage`.
 
-# Storage types
+# Storage drivers
 
 ## FileSystemStorage
 
