@@ -11,4 +11,20 @@ Storage drivers are configured using `STORAGE_DRIVER` setting (configurable also
 
 ## FileSystemStorage
 
+Stores data to your local filesystem. You have to provide `STORAGE_FILESYSTEM_DATADIR` environment variable with path to the existing data directory.
+
+```ini
+STORAGE_FILESYSTEM_DATADIR=/mnt/data
+```
+
 ## S3Storage
+
+Stores data into compatible S3 storage (for example [AWS S3](https://aws.amazon.com/s3/) or [Minio](https://min.io/)). Example of the environment variables bellow:
+
+```
+STORAGE_S3_HOST=127.0.0.1
+STORAGE_S3_ACCESS_KEY=
+STORAGE_S3_SECRET_KEY=
+STORAGE_S3_SECURE=False
+STORAGE_S3_BUCKET=evilflowers
+```
