@@ -21,7 +21,7 @@ STORAGE_FILESYSTEM_DATADIR=/mnt/data
 
 Stores data into compatible S3 storage (for example [AWS S3](https://aws.amazon.com/s3/) or [Minio](https://min.io/)). Example of the environment variables bellow:
 
-```
+```ini
 STORAGE_S3_HOST=127.0.0.1
 STORAGE_S3_ACCESS_KEY=
 STORAGE_S3_SECRET_KEY=
