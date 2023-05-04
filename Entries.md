@@ -20,4 +20,4 @@ EvilFlowers provides ability to configure some behavior related to the processin
   - `document`: acquisition is downloaded at once
   - `page`: acquisition have to be downloaded per page
 - `EVILFLOWERS_SHARE_ENABLED`: Enabled share user-acquisition type
-- `EVILFLOWRS_CITATION_FETCH`: If true, EvilFlowers will try to fetch BibTeX information using IDENTIFIERS if present
+- `evilflowres_metadata_fetch`: If true, EvilFlowers will try to fetch BibTeX information using IDENTIFIERS if present
