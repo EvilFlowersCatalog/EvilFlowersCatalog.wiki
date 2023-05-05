@@ -12,12 +12,12 @@ Redis instance is defined using these environment variables:
 
 EvilFlowers provides ability to configure some behavior related to the processing or distribution the entry. Currently supported values:
 
-- `evilflowers_ocr_enabled`: If `True` EvilFlowers will try to perform OCR on the input PDF.
-- `evilflowers_ocr_rewrite`: If `True` and `EVILFLOWERS_OCR_ENABLED` is enabled the EvilFlowers will create or rewrite text layer in the PDF.
+- `evilflowers_ocr_enabled`: If `true` EvilFlowers will try to perform OCR on the input PDF.
+- `evilflowers_ocr_rewrite`: If `true` and `EVILFLOWERS_OCR_ENABLED` is enabled the EvilFlowers will create or rewrite text layer in the PDF.
 - `evilflowers_annotations_create`: Allow users to create `Annotation` layers on `Entry`
 - `evilflowers_viewer_print`: Tells if viewer should show or hide the print button
 - `evilflowers_render_type`: Tells editor the render type method. Currently supported: 
   - `document`: acquisition is downloaded at once
   - `page`: acquisition have to be downloaded per page
 - `evilflowers_share_enabled`: Enabled share user-acquisition type
-- `evilflowres_metadata_fetch`: If true, EvilFlowers will try to fetch BibTeX information using IDENTIFIERS if present
+- `evilflowres_metadata_fetch`: If `true`, EvilFlowers will try to fetch BibTeX information using IDENTIFIERS if present
