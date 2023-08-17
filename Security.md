@@ -135,7 +135,10 @@ Configuration is stored inside of the `auth_sources`.`content` database column. 
     "name": "givenName",
     "surname": "sn"
   },
-  "SUPERADMIN_GROUP": "CN=EvilFlowersAdmin,OU=EvilFlowers,DC=example,DC=com"
+  "SUPERADMIN_GROUP": "CN=EvilFlowersAdmin,OU=EvilFlowers,DC=example,DC=com",
+  "CATALOGS": {
+    "c606c64d-0bf1-4f2b-a760-f58683113096": "read"
+  }
 }
 ```
 
@@ -148,6 +151,7 @@ Configuration is stored inside of the `auth_sources`.`content` database column. 
 - `GROUP_MAP`: mapping between LDAP groups and `auth_groups`,
 - `USER_ATTR_MAP`: mapping between LDAP user and `users`,
 - `SUPERADMIN_GROUP`: if LDAP user is member of this group, the `users.is_superadmin` is set to `true`.
+- `CATALOGS`: dictionary of catalogs (key) with access mode (value) - creates records in `user_catalogs` table.
 
 ---
 Full HTTP examples are present in the [Insomnia collection](https://insomnia.rest/run/?label=EvilFlowers%20Catalog&uri=https%3A%2F%2Fgithub.com%2FEvilFlowersCatalog%2FEvilFlowersCatalog%2Fblob%2Fmaster%2Fdocs%2FInsomnia_EvilFlowers.json)
