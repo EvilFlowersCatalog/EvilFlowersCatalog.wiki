@@ -24,7 +24,6 @@ Some of the settings are configurable via same name environment variable.
 
 # Redis keys
 
-- `evilflowers:popularity:<entry_uuid>`: HyperLogLog (check [Entries - Popularity](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki/Entries#popularity)): 
 - `evilflowers:refresh_token:<refresh_token>`: Refresh token with expiration (check [Security - Authentication](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki/Security#authentication))
 
 # Permissions
