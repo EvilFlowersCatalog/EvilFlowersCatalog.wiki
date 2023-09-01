@@ -1,13 +1,3 @@
-# Popularity
-
-EvilFlowers lets you sort entries based on their popularity. Popularity is measured by the number of acquisition downloads. If you're feeling mischievous, you can manually boost popularity with the `PFADD evilflowers:popularity:<entry_uuid> <visitor_uuid>` Redis command. HyperLogLog values are sent to the PostgreSQL database via a CRON job that runs the `python manage.py popularity` management command every 10 minutes.
-
-The Redis instance is configured using these environment variables:
-
-- `REDIS_HOST`
-- `REDIS_PORT`
-- `REDIS_DATABASE`
-
 # Config
 
 EvilFlowers allows you to tweak certain behaviors related to processing or distributing entries. The current supported values are:
