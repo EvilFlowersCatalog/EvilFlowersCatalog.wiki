@@ -21,7 +21,7 @@ To get started with EvilFlowers OPDS, please follow the setup instructions avail
 
 ## API Reference
 
-- Endpoint documentation is provided as an [Insomnia collection](https://insomnia.rest/images/run.svg)](https://insomnia.rest/run/?label=Evil%20Flowers%20Catalog%20API&uri=https%3A%2F%2Fgithub.com%2FSibyx%2FEvilFlowersCatalog%2Fblob%2Fmaster%2Fdocs%2FInsomnia_EvilFlowers.json).
+- Endpoint documentation is provided as an [Insomnia collection](https://insomnia.rest/run/?label=Evil%20Flowers%20Catalog%20API&uri=https%3A%2F%2Fgithub.com%2FSibyx%2FEvilFlowersCatalog%2Fblob%2Fmaster%2Fdocs%2FInsomnia_EvilFlowers.json).
 
 ## Collaboration Tools
 
