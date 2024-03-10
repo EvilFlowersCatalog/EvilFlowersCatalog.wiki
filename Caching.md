@@ -10,7 +10,7 @@ First you have to configure a fastcgi_cache_path for a EVILFLOWERS zone. The cod
 http {
    ...
 
-   proxy_cache_path /var/cache/nginx/evilflowers levels=1:2 keys_zone=EVILFLOWERS:200mb inactive=4w use_temp_path=off;
+   proxy_cache_path /var/cache/nginx/evilflowers levels=1:2 keys_zone=EVILFLOWERS:200mb max_size=2g inactive=4w use_temp_path=off;
 
    ...
 }
