@@ -11,6 +11,7 @@ EvilFlowers allows you to tweak certain behaviors related to processing or distr
   - `page`: Acquisition must be downloaded page by page.
 - `evilflowers_share_enabled`: Unleashes the ability to share user-acquisition types.
 - `evilflowres_metadata_fetch`: If set to `true`, EvilFlowers will endeavor to fetch BibTeX info using IDENTIFIERS, if available.
+- `readium_enabled`: If set to `true`, this Entry will be protected using the Readium DRM.
 
 # Acquisitions
 
