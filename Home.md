@@ -41,6 +41,7 @@ EvilFlowers OPDS is distributed under the [MIT License](https://github.com/EvilF
 ## Table of Contents
 
 - [Home](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki)
+- [Asynchronous Tasks](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki/Asynchronous-Tasks)
 - [Entries](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki/Entries)
 - [Security](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki/Security)
 - [Settings & Enumerations](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki/Settings-&-Enumerations)
