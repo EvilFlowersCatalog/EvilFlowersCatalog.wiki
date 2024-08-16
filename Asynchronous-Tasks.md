@@ -23,6 +23,19 @@ Here is a list of currently available tasks and their respective workers:
 
 To execute tasks in the EvilFlowers Catalog, you can use Celery's signature feature to create task signatures and apply them asynchronously. Each task is identified by its full module path and can be called with the necessary arguments.
 
+```python
+from celery import signature
+
+# Define the task signature with the necessary arguments
+ocr_task = signature("evilflowers_ocr_worker.ocr", args=["/path/to/source.pdf", "/path/to/destination.pdf", "eng"])
+
+# Apply the task asynchronously
+result = ocr_task.apply_async()
+
+# Optionally, you can check the result or wait for completion
+print(result.get())
+```
+
 ## Worker Projects and Docker Containers
 
 Some tasks require complex dependencies that are not feasible to bundle with the main EvilFlowers OPDS project. These tasks are implemented in separate projects and deployed in dedicated Docker containers. This separation ensures that each worker has the necessary environment and dependencies to perform its tasks without interfering with the main application or other workers.
