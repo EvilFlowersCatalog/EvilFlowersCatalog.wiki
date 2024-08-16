@@ -1,3 +1,3 @@
-Full HTTP examples are present in the [Insomnia](https://insomnia.rest/) collection.
+We provide complete OpenAPI documentation on [elvira.digital/EvilFlowersCatalog/](https://elvira.digital/EvilFlowersCatalog/). If you are looking also for some example feel free to check the Insomnia collection bellow (keep in mind that the Insomnia collection can be sometimes little bit outdated).
 
 [![Run in Insomnia}](https://insomnia.rest/images/run.svg)](https://insomnia.rest/run/?label=Evil%20Flowers%20Catalog%20API&uri=https%3A%2F%2Fgithub.com%2FSibyx%2FEvilFlowersCatalog%2Fblob%2Fmaster%2Fdocs%2FInsomnia_EvilFlowers.json)
