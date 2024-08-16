@@ -13,6 +13,7 @@ The EvilFlowers OPDS Catalog is a publication catalog server, developed using Py
 - **Publications Sharing**: Enables users to share publications with others, facilitating collaboration and distribution.
 - **Annotation Storage**: Integrates with the EvilFlowersViewer project for storing annotations, enhancing the reading experience with personalized notes and highlights.
 - **PDF Slicing & Editing**: Provides tools for slicing and editing PDF documents directly within the catalog, allowing for custom modifications and adjustments.
+- **Asynchronous Task Processing with Celery**: EvilFlowers Catalog leverages a robust Celery-based distributed task system to efficiently handle resource-intensive and time-consuming jobs. This includes tasks like OCR processing, data extraction, and Readium package compression. By offloading these tasks to a scalable worker environment, the catalog ensures smooth and responsive user interactions while processing large datasets and files in the background.
 
 
 ## Getting Started
