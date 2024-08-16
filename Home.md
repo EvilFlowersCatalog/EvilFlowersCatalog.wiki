@@ -21,6 +21,7 @@ To get started with EvilFlowers OPDS, please follow the setup instructions avail
 
 ## API Reference
 
+- The OpenAPI specification is generated automatically from the source code using python `manage.py openapi command` (check the apps.openapi for more) and are published automatically for the `master` branch here: [https://elvira.digital/EvilFlowersCatalog/](https://elvira.digital/EvilFlowersCatalog/).
 - Endpoint documentation is provided as an [Insomnia collection](https://insomnia.rest/run/?label=Evil%20Flowers%20Catalog%20API&uri=https%3A%2F%2Fgithub.com%2FSibyx%2FEvilFlowersCatalog%2Fblob%2Fmaster%2Fdocs%2FInsomnia_EvilFlowers.json).
 
 ## Collaboration Tools
