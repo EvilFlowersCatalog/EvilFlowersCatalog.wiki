@@ -17,7 +17,7 @@ Stores data to your local filesystem. You have to provide `EVILFLOWERS_STORAGE_F
 EVILFLOWERS_STORAGE_FILESYSTEM_DATADIR=/mnt/data
 ```
 
-## S3Storage
+## S3Storage (Experimental ⚠️)
 
 Stores data into compatible S3 storage (for example [AWS S3](https://aws.amazon.com/s3/) or [Minio](https://min.io/)). Example of the environment variables bellow:
 
