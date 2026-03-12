@@ -46,5 +46,8 @@ EvilFlowers OPDS is distributed under the [MIT License](https://github.com/EvilF
 - [Security](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki/Security)
 - [Settings & Enumerations](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki/Settings-&-Enumerations)
 - [Storage](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki/Storage)
+- [Readium LCP Integration](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki/Readium-LCP-Integration)
+- [Readium LCP Deployment](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki/Readium-LCP-Deployment)
+- [Readium LCP Client Integration](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki/Readium-LCP-Client-Integration)
 - [Contributing](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/blob/master/CONTRIBUTING.md)
 - [License](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/blob/master/LICENSE)
