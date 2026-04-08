@@ -4,6 +4,7 @@ The EvilFlowers OPDS Catalog is a publication catalog server, developed using Py
 
 ## Features
 
+- **OPDS 2.0**: Full [OPDS 2.0](https://drafts.opds.io/opds-2.0) JSON server with Readium LCP borrowing support - compatible with Thorium Reader and other modern reading apps.
 - **OPDS 1.2**: Access your publications using [OPDS 1.2](https://specs.opds.io/opds-1.2) - suitable for e-book readers.
 - **REST API**: Facilitates easy access and manipulation of catalog data for developers through CRUD operations.
 - **Multiple storage options**: Store your documents on the filesystem path or S3 compatible storage.
@@ -46,8 +47,11 @@ EvilFlowers OPDS is distributed under the [MIT License](https://github.com/EvilF
 - [Security](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki/Security)
 - [Settings & Enumerations](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki/Settings-&-Enumerations)
 - [Storage](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki/Storage)
-- [Readium LCP Integration](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki/Readium-LCP-Integration)
-- [Readium LCP Deployment](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki/Readium-LCP-Deployment)
-- [Readium LCP Client Integration](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki/Readium-LCP-Client-Integration)
+- **OPDS & Readium**
+  - [OPDS 2.0 Server](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki/OPDS-2)
+  - [Readium LCP Integration](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki/Readium-LCP-Integration)
+  - [Readium LCP Deployment](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki/Readium-LCP-Deployment)
+  - [Readium LCP Client Integration](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki/Readium-LCP-Client-Integration)
+  - [Thorium Reader Setup Guide](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/blob/develop/docs/readium/thorium-setup-guide.md)
 - [Contributing](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/blob/master/CONTRIBUTING.md)
 - [License](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/blob/master/LICENSE)
