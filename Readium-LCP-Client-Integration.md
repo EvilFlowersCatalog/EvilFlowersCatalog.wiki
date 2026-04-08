@@ -5,8 +5,8 @@ This document explains how to integrate Readium LCP license acquisition into you
 ## Overview
 
 Your web application will:
-1. Check if a book is available for borrowing
-2. Prompt user to create a passphrase
+1. Ensure the user has an LCP passphrase configured in their profile (one-time setup)
+2. Check if a book is available for borrowing
 3. Create a license on the server
 4. Download the `.lcpl` file
 5. User opens `.lcpl` in their reading application (Thorium, Adobe Digital Editions, etc.)
@@ -48,13 +48,79 @@ Authorization: Bearer eyJ0eXAiOiJKV1QiLCJhbGc...
 
 ## Complete Workflow
 
-### Step 1: Check Availability
+### Step 1: Set Up LCP Passphrase (One-Time)
+
+Before a user can borrow any LCP-protected book, they must have an LCP passphrase set on their profile. This is a one-time setup step. The passphrase is hashed on the server and never stored in plain text.
+
+Check whether the current user already has a passphrase set by inspecting the `has_lcp_passphrase` field in their profile:
+
+```http
+GET /api/v1/users/me
+Authorization: Bearer <token>
+```
+
+Response:
+```json
+{
+  "id": "user-uuid",
+  "username": "user@example.com",
+  "name": "Jane",
+  "surname": "Doe",
+  "has_lcp_passphrase": false,
+  "lcp_passphrase_hint": null,
+  ...
+}
+```
+
+If `has_lcp_passphrase` is `false`, prompt the user to set a passphrase via their profile before they can borrow books.
+
+**Set or update the LCP passphrase**:
+
+```http
+PUT /api/v1/users/{user_id}
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "name": "Jane",
+  "surname": "Doe",
+  "lcp_passphrase": "mysecretpassword123",
+  "lcp_passphrase_hint": "My library password"
+}
+```
+
+The `lcp_passphrase_hint` field is optional. The passphrase is hashed server-side using SHA-256 before storage.
+
+**Passphrase requirements**:
+- Minimum 4 characters, maximum 255 characters
+- The passphrase itself is never stored; only its hash is retained
+- If the passphrase is lost, a new one must be set and all existing licenses become inaccessible to reading apps
+
+Example UI for passphrase setup:
+```html
+<form id="passphrase-form">
+  <h3>Set Your LCP Passphrase</h3>
+  <p>You will need this passphrase every time you open a borrowed book in your reading application.</p>
+
+  <label>Passphrase *</label>
+  <input type="password" id="passphrase" minlength="4" required>
+  <small>Minimum 4 characters. This cannot be recovered if lost.</small>
+
+  <label>Passphrase Hint (optional)</label>
+  <input type="text" id="hint" placeholder="e.g., My library password">
+  <small>A reminder shown when opening the book in your reading app.</small>
+
+  <button type="submit">Save Passphrase</button>
+</form>
+```
+
+### Step 2: Check Availability
 
 Before creating a license, check if the book is available.
 
 **Request**:
 ```http
-GET /readium/v1/entries/{entry_id}/availability?start_date=2025-01-01T00:00:00Z&end_date=2025-01-15T00:00:00Z
+GET /readium/v1/entries/{entry_id}/availability?start_date=2025-01-01&end_date=2025-01-15
 Authorization: Bearer <token>
 ```
 
@@ -70,49 +136,24 @@ Authorization: Bearer <token>
       "total_slots": 5,
       "is_available": true
     }
-  ]
+  ],
+  "encryption": {
+    "status": "registered",
+    "ready_for_licensing": true,
+    "encrypted_at": "2025-01-01T00:00:00Z",
+    "error_message": null
+  }
 }
 ```
 
-If `available: false`, show user that the book cannot be borrowed.
+Check both `available` and `encryption.ready_for_licensing`. If either is `false`, the book cannot be borrowed yet:
 
-### Step 2: Prompt User for Passphrase
-
-Display a form asking the user to:
-1. **Create a passphrase** - They'll use this to open the book
-2. **Provide a hint** (optional) - To help remember the passphrase
-
-**Important warnings to show user**:
-- ⚠️ This passphrase is required to open the book
-- ⚠️ The passphrase is NOT stored on the server
-- ⚠️ If you forget it, you must create a new license
-
-Example UI:
-```html
-<form id="license-form">
-  <h3>Create License for "Book Title"</h3>
-
-  <label>Create Passphrase *</label>
-  <input type="password" id="passphrase" required>
-  <small>You will need this to open the book</small>
-
-  <label>Passphrase Hint (optional)</label>
-  <input type="text" id="hint" placeholder="e.g., My library password">
-
-  <label>Loan Period</label>
-  <select id="duration">
-    <option value="7">7 days</option>
-    <option value="14" selected>14 days</option>
-    <option value="21">21 days</option>
-  </select>
-
-  <button type="submit">Create License</button>
-</form>
-```
+- `available: false` — no borrowing slots are available for the requested period
+- `encryption.ready_for_licensing: false` — the book is still being prepared for LCP (e.g., `status: "encrypting"`)
 
 ### Step 3: Create License
 
-Send the license creation request.
+Send the license creation request. The server uses the passphrase already stored in the user's profile — no passphrase is passed at this step.
 
 **Request**:
 ```http
@@ -122,31 +163,35 @@ Content-Type: application/json
 
 {
   "entry_id": "123e4567-e89b-12d3-a456-426614174000",
-  "user_passphrase": "mysecretpassword123",
-  "passphrase_hint": "My library password",
-  "duration_days": 14
+  "duration": "14 00:00:00"
 }
 ```
+
+**Fields**:
+- `entry_id` (required) — UUID of the entry to license
+- `duration` (required) — loan period in Django duration format: `"DD HH:MM:SS"`, e.g., `"14 00:00:00"` for 14 days
+- `starts_at` (optional) — ISO 8601 datetime for license start; defaults to now
 
 **Response** (201 Created):
 ```json
 {
   "id": "789e4567-e89b-12d3-a456-426614174999",
-  "entry": "123e4567-e89b-12d3-a456-426614174000",
-  "user": "user-uuid",
+  "entry_id": "123e4567-e89b-12d3-a456-426614174000",
+  "user_id": "user-uuid",
   "state": "ready",
   "starts_at": "2025-01-01T00:00:00Z",
   "expires_at": "2025-01-15T00:00:00Z",
-  "lcp_license_id": "abc12345-...",
-  "passphrase_hint": "My library password"
+  "created_at": "2025-01-01T00:00:00Z",
+  "updated_at": "2025-01-01T00:00:00Z",
+  "download_url": "/readium/v1/licenses/789e4567-e89b-12d3-a456-426614174999.lcpl"
 }
 ```
 
-**Store the license `id`** - you'll need it to download the `.lcpl` file.
+**Store the license `id`** — you will need it to download the `.lcpl` file. The `download_url` field provides the ready-to-use path.
 
 ### Step 4: Download .lcpl File
 
-Immediately after creating the license, download the `.lcpl` file.
+Immediately after creating the license, download the `.lcpl` file using the `download_url` from the response or the constructed path.
 
 **Request**:
 ```http
@@ -162,7 +207,6 @@ Authorization: Bearer <token>
 
 **Trigger browser download**:
 ```javascript
-// After creating license, download .lcpl file
 async function downloadLicenseFile(licenseId) {
   const response = await fetch(
     `/readium/v1/licenses/${licenseId}.lcpl`,
@@ -190,18 +234,45 @@ async function downloadLicenseFile(licenseId) {
 After download, instruct the user:
 
 ```
-✅ License downloaded successfully!
+License downloaded successfully!
 
 To read this book:
 1. Open the downloaded .lcpl file
 2. Your reading application will open (Thorium, Adobe Digital Editions, etc.)
-3. Enter your passphrase: [show hint if provided]
+3. Enter your LCP passphrase when prompted
 4. The book will download and decrypt
 
 Reading Apps:
 - Thorium Reader (Windows/Mac/Linux)
 - Adobe Digital Editions (Windows/Mac)
 - Readium Mobile (iOS/Android)
+```
+
+---
+
+## User Flow Diagram
+
+```mermaid
+flowchart TD
+    A([User account created]) --> B{Has LCP passphrase?}
+    B -- No --> C[Set passphrase via\nPUT /api/v1/users/id]
+    C --> D[Passphrase stored as\nSHA-256 hash]
+    B -- Yes --> E[Browse catalog]
+    D --> E
+
+    E --> F[Select book]
+    F --> G[GET /readium/v1/entries/id/availability]
+    G --> H{Available and\nencryption ready?}
+    H -- No --> I[Show unavailable message]
+    H -- Yes --> J[POST /readium/v1/licenses\nentry_id + duration]
+    J --> K{License created?}
+    K -- Error: no passphrase --> C
+    K -- Error: no slots --> I
+    K -- Success --> L[GET /readium/v1/licenses/id.lcpl]
+    L --> M[Browser downloads .lcpl]
+    M --> N[User opens .lcpl in reading app]
+    N --> O[User enters passphrase]
+    O --> P([Book decrypted and readable])
 ```
 
 ---
@@ -217,10 +288,57 @@ class EvilFlowersLCPClient {
     this.authToken = authToken;
   }
 
+  async getCurrentUser() {
+    const response = await fetch(
+      `${this.apiUrl}/api/v1/users/me`,
+      {
+        headers: {
+          'Authorization': `Bearer ${this.authToken}`
+        }
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error('Failed to fetch user profile');
+    }
+
+    return await response.json();
+  }
+
+  async setPassphrase(userId, passphrase, hint = '') {
+    const user = await this.getCurrentUser();
+
+    const body = {
+      name: user.name,
+      surname: user.surname,
+      lcp_passphrase: passphrase
+    };
+    if (hint) body.lcp_passphrase_hint = hint;
+
+    const response = await fetch(
+      `${this.apiUrl}/api/v1/users/${userId}`,
+      {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Bearer ${this.authToken}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(body)
+      }
+    );
+
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.detail || 'Failed to set passphrase');
+    }
+
+    return await response.json();
+  }
+
   async checkAvailability(entryId, startDate, endDate) {
     const params = new URLSearchParams();
-    if (startDate) params.append('start_date', startDate.toISOString());
-    if (endDate) params.append('end_date', endDate.toISOString());
+    if (startDate) params.append('start_date', startDate.toISOString().split('T')[0]);
+    if (endDate) params.append('end_date', endDate.toISOString().split('T')[0]);
 
     const response = await fetch(
       `${this.apiUrl}/readium/v1/entries/${entryId}/availability?${params}`,
@@ -238,7 +356,16 @@ class EvilFlowersLCPClient {
     return await response.json();
   }
 
-  async createLicense(entryId, passphrase, hint, durationDays = 14) {
+  async createLicense(entryId, durationDays = 14, startsAt = null) {
+    // Format duration as Django DurationField string: "DD HH:MM:SS"
+    const duration = `${durationDays} 00:00:00`;
+
+    const body = {
+      entry_id: entryId,
+      duration: duration
+    };
+    if (startsAt) body.starts_at = startsAt.toISOString();
+
     const response = await fetch(
       `${this.apiUrl}/readium/v1/licenses`,
       {
@@ -247,12 +374,7 @@ class EvilFlowersLCPClient {
           'Authorization': `Bearer ${this.authToken}`,
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify({
-          entry_id: entryId,
-          user_passphrase: passphrase,
-          passphrase_hint: hint,
-          duration_days: durationDays
-        })
+        body: JSON.stringify(body)
       }
     );
 
@@ -278,7 +400,6 @@ class EvilFlowersLCPClient {
       throw new Error('Failed to download license file');
     }
 
-    // Trigger browser download
     const blob = await response.blob();
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -299,6 +420,13 @@ async function borrowBook(entryId, bookTitle) {
   );
 
   try {
+    // 0. Verify the user has an LCP passphrase configured
+    const user = await client.getCurrentUser();
+    if (!user.has_lcp_passphrase) {
+      alert('Please set your LCP passphrase in your profile settings before borrowing books.');
+      return;
+    }
+
     // 1. Check availability
     const startDate = new Date();
     const endDate = new Date(startDate.getTime() + 14 * 24 * 60 * 60 * 1000);
@@ -310,22 +438,21 @@ async function borrowBook(entryId, bookTitle) {
       return;
     }
 
-    // 2. Prompt for passphrase
-    const passphrase = prompt('Create a passphrase to protect this book:');
-    if (!passphrase) return;
+    if (availability.encryption && !availability.encryption.ready_for_licensing) {
+      alert('This book is being prepared. Please try again in a few minutes.');
+      return;
+    }
 
-    const hint = prompt('Passphrase hint (optional):') || '';
-
-    // 3. Create license
+    // 2. Create license (passphrase is already set on the user's profile)
     showLoading('Creating license...');
-    const license = await client.createLicense(entryId, passphrase, hint, 14);
+    const license = await client.createLicense(entryId, 14);
 
-    // 4. Download .lcpl file
+    // 3. Download .lcpl file
     await client.downloadLicenseFile(license.id, `${bookTitle}.lcpl`);
 
     hideLoading();
 
-    // 5. Show success message
+    // 4. Show success message
     showSuccessDialog(
       'License Created!',
       `
@@ -334,87 +461,114 @@ async function borrowBook(entryId, bookTitle) {
       To read the book:
       1. Open the downloaded .lcpl file
       2. Your reading app will open
-      3. Enter your passphrase${hint ? `: "${hint}"` : ''}
+      3. Enter your LCP passphrase when prompted
 
       The license expires on: ${new Date(license.expires_at).toLocaleDateString()}
       `
     );
 
   } catch (error) {
+    hideLoading();
     alert(`Error: ${error.message}`);
   }
 }
-
-// HTML form handling
-document.getElementById('license-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-
-  const entryId = e.target.dataset.entryId;
-  const passphrase = document.getElementById('passphrase').value;
-  const hint = document.getElementById('hint').value;
-  const duration = parseInt(document.getElementById('duration').value);
-
-  const client = new EvilFlowersLCPClient(
-    window.API_URL,
-    localStorage.getItem('auth_token')
-  );
-
-  try {
-    const license = await client.createLicense(entryId, passphrase, hint, duration);
-    await client.downloadLicenseFile(license.id);
-
-    // Show success and instructions
-    showInstructions(license);
-
-  } catch (error) {
-    showError(error.message);
-  }
-});
 ```
 
 ---
 
 ## API Reference
 
+### GET /api/v1/users/me
+
+Get the current authenticated user's profile. Check `has_lcp_passphrase` to determine whether passphrase setup is needed.
+
+**Response**:
+```json
+{
+  "id": "uuid",
+  "username": "string",
+  "name": "string",
+  "surname": "string",
+  "has_lcp_passphrase": true,
+  "lcp_passphrase_hint": "string or null"
+}
+```
+
+### PUT /api/v1/users/{user_id}
+
+Update user profile including LCP passphrase.
+
+**Request Body**:
+```json
+{
+  "name": "string",
+  "surname": "string",
+  "lcp_passphrase": "string",
+  "lcp_passphrase_hint": "string"
+}
+```
+
+The `lcp_passphrase` field is write-only; it is hashed server-side and never returned. The `lcp_passphrase_hint` is optional and is returned in GET responses.
+
 ### GET /readium/v1/entries/{entry_id}/availability
 
 Check if entry is available for borrowing.
 
 **Query Parameters**:
-- `start_date` (ISO 8601, optional)
-- `end_date` (ISO 8601, optional)
+- `start_date` (date string `YYYY-MM-DD`, optional)
+- `end_date` (date string `YYYY-MM-DD`, optional)
 
 **Response**:
 ```json
 {
   "available": true,
   "max_concurrent": 5,
-  "calendar": [...]
+  "calendar": [
+    {
+      "date": "2025-01-01",
+      "available_slots": 3,
+      "total_slots": 5,
+      "is_available": true
+    }
+  ],
+  "encryption": {
+    "status": "registered",
+    "ready_for_licensing": true,
+    "encrypted_at": "2025-01-01T00:00:00Z",
+    "error_message": null
+  }
 }
 ```
 
 ### POST /readium/v1/licenses
 
-Create a new license.
+Create a new license. The user's LCP passphrase must already be set on their profile.
 
 **Request Body**:
 ```json
 {
   "entry_id": "uuid",
-  "user_passphrase": "string",
-  "passphrase_hint": "string",
-  "duration_days": 14
+  "duration": "14 00:00:00",
+  "starts_at": "2025-01-01T00:00:00Z"
 }
 ```
+
+- `entry_id` — required
+- `duration` — required; Django DurationField format `"DD HH:MM:SS"`
+- `starts_at` — optional; ISO 8601 datetime; defaults to now
 
 **Response** (201):
 ```json
 {
   "id": "uuid",
+  "entry_id": "uuid",
+  "user_id": "uuid",
   "state": "ready",
   "starts_at": "datetime",
   "expires_at": "datetime",
-  "passphrase_hint": "string"
+  "created_at": "datetime",
+  "updated_at": "datetime",
+  "download_url": "/readium/v1/licenses/{id}.lcpl"
 }
 ```
 
@@ -428,59 +582,22 @@ Download LCP license file.
 
 ### PUT /readium/v1/licenses/{license_id}
 
-Update license state (renew/return).
+Update license state or renew the loan period.
 
 **Request Body**:
 ```json
 {
-  "state": "returned"  // or "renewed"
+  "state": "returned",
+  "duration": "14 00:00:00"
 }
 ```
 
+- `state` — optional; one of `ready`, `active`, `returned`, `expired`, `revoked`, `cancelled`
+- `duration` — optional; Django DurationField format `"DD HH:MM:SS"`; used when renewing (`state: "renewed"`)
+
 ### GET /readium/v1/licenses
 
-List user's licenses.
-
----
-
-## User Flow Diagram
-
-```
-┌──────────────┐
-│ User browses │
-│   catalog    │
-└──────┬───────┘
-       │
-       ▼
-┌──────────────┐
-│ Select book  │
-│ Check avail. │
-└──────┬───────┘
-       │
-       ▼
-┌──────────────┐
-│ Create pass  │
-│ phrase form  │
-└──────┬───────┘
-       │
-       ▼
-┌──────────────┐
-│   API call   │
-│ POST license │
-└──────┬───────┘
-       │
-       ▼
-┌──────────────┐
-│ Download     │
-│ .lcpl file   │
-└──────┬───────┘
-       │
-       ▼
-┌──────────────┐
-│ User opens   │
-│ .lcpl in app │
-└──────────────┘
-```
+List the authenticated user's licenses.
 
 ---
 
@@ -494,7 +611,7 @@ List user's licenses.
   "detail": "Entry not found"
 }
 ```
-→ Entry ID is invalid
+The entry UUID is invalid or the entry does not exist.
 
 **"entry_id is required"** (400):
 ```json
@@ -502,15 +619,15 @@ List user's licenses.
   "detail": "entry_id is required"
 }
 ```
-→ Missing required field in request
+Missing required field in request body.
 
-**"user_passphrase is required"** (400):
+**"No LCP passphrase available. Please set your default passphrase"** (400):
 ```json
 {
-  "detail": "user_passphrase is required"
+  "detail": "Cannot create license: No LCP passphrase available. Please set your default passphrase"
 }
 ```
-→ Missing passphrase in request
+The user has not set an LCP passphrase on their profile. Direct them to the profile passphrase setup step.
 
 **"Content not ready for licensing"** (400):
 ```json
@@ -518,7 +635,7 @@ List user's licenses.
   "detail": "Content not ready for licensing. Current status: encrypting"
 }
 ```
-→ Book is still being encrypted, try again later
+The book is still being encrypted. Try again later or poll the availability endpoint for `encryption.ready_for_licensing`.
 
 **"No available slots for the requested period"** (400):
 ```json
@@ -526,7 +643,7 @@ List user's licenses.
   "detail": "Cannot create license: No available slots for the requested period"
 }
 ```
-→ Maximum concurrent licenses reached
+Maximum concurrent licenses for the entry have been reached.
 
 **"User already has an active license for this entry"** (400):
 ```json
@@ -534,12 +651,12 @@ List user's licenses.
   "detail": "Cannot create license: User already has an active license for this entry"
 }
 ```
-→ User already borrowed this book
+The user already has an active or ready license for this book.
 
 ### Error Handling Example
 
 ```javascript
-async function createLicense(entryId, passphrase, hint, duration) {
+async function createLicense(entryId, durationDays) {
   try {
     const response = await fetch('/readium/v1/licenses', {
       method: 'POST',
@@ -549,9 +666,7 @@ async function createLicense(entryId, passphrase, hint, duration) {
       },
       body: JSON.stringify({
         entry_id: entryId,
-        user_passphrase: passphrase,
-        passphrase_hint: hint,
-        duration_days: duration
+        duration: `${durationDays} 00:00:00`
       })
     });
 
@@ -559,11 +674,13 @@ async function createLicense(entryId, passphrase, hint, duration) {
       const error = await response.json();
 
       // Show user-friendly messages
-      if (error.detail.includes('already has an active license')) {
+      if (error.detail && error.detail.includes('No LCP passphrase')) {
+        throw new Error('Please set your LCP passphrase in your profile settings before borrowing books.');
+      } else if (error.detail && error.detail.includes('already has an active license')) {
         throw new Error('You already have an active license for this book.');
-      } else if (error.detail.includes('No available slots')) {
+      } else if (error.detail && error.detail.includes('No available slots')) {
         throw new Error('This book is currently unavailable. Please try again later.');
-      } else if (error.detail.includes('not ready for licensing')) {
+      } else if (error.detail && error.detail.includes('not ready for licensing')) {
         throw new Error('This book is being prepared. Please try again in a few minutes.');
       } else {
         throw new Error(error.detail || 'Failed to create license');
@@ -582,26 +699,28 @@ async function createLicense(entryId, passphrase, hint, duration) {
 
 ## Best Practices
 
-### 1. Passphrase Guidelines
+### 1. Passphrase Setup
 
-**Show these requirements to users**:
-- Minimum 8 characters
-- Mix letters and numbers
-- Easy to remember
-- **Important**: Cannot be recovered if lost
+**Communicate clearly to users**:
+- The passphrase is set once in their profile and applies to all borrowed books
+- The passphrase is never stored in plain text on the server
+- If the passphrase is changed, previously borrowed books may no longer be openable in the reading app
+- The hint (if provided) will be shown by the reading app when the book is opened
 
 ### 2. User Experience
 
 ✅ **Do**:
-- Show availability before asking for passphrase
-- Display expiration date prominently
-- Provide clear instructions for opening .lcpl file
-- Show passphrase hint when displaying license info
+- Check `has_lcp_passphrase` before showing a borrow button, and guide users to set it up first
+- Check `encryption.ready_for_licensing` before attempting to create a license
+- Display the license expiration date prominently
+- Provide clear instructions for opening the `.lcpl` file in a reading app
+- Offer a direct link to the passphrase setup form when license creation fails due to missing passphrase
 
 ❌ **Don't**:
-- Store plain passphrase anywhere
-- Allow weak passphrases (< 8 characters)
-- Hide license expiration date
+- Pass or handle the passphrase during license creation — it is managed at profile level
+- Allow users to attempt borrowing without first verifying `has_lcp_passphrase`
+- Hide the license expiration date
+- Store the plain passphrase anywhere in the frontend
 
 ### 3. Download Flow
 
@@ -633,10 +752,12 @@ async function showMyLicenses() {
 
   results.forEach(license => {
     displayLicense({
-      book: license.entry.title,
+      book: license.entry_id,
       expiresAt: new Date(license.expires_at),
-      canRenew: license.state === 'active',
-      canReturn: license.state === 'active'
+      state: license.state,
+      downloadUrl: license.download_url,
+      canReturn: license.state === 'active' || license.state === 'ready',
+      canRenew: license.state === 'active' || license.state === 'ready'
     });
   });
 }
@@ -648,15 +769,18 @@ async function showMyLicenses() {
 
 ### Test Checklist
 
-- [ ] Check availability shows correct slots
-- [ ] License creation succeeds with valid data
-- [ ] License creation fails with missing passphrase
-- [ ] .lcpl file downloads automatically
-- [ ] .lcpl file opens in reading application
-- [ ] User can enter passphrase in reading app
+- [ ] User can set LCP passphrase via profile (`PUT /api/v1/users/{id}`)
+- [ ] `GET /api/v1/users/me` returns `has_lcp_passphrase: true` after passphrase is set
+- [ ] Check availability shows correct slots and encryption status
+- [ ] License creation succeeds when passphrase is set
+- [ ] License creation fails with `"No LCP passphrase available"` when no passphrase is set
+- [ ] License creation fails with missing `entry_id`
+- [ ] `.lcpl` file downloads correctly
+- [ ] `.lcpl` file opens in reading application
+- [ ] License return works (`PUT /readium/v1/licenses/{id}` with `state: "returned"`)
+- [ ] License renewal works (`PUT /readium/v1/licenses/{id}` with `state: "renewed"` and `duration`)
 - [ ] Expired license cannot be downloaded
 - [ ] Already-borrowed book shows error
-- [ ] Unavailable book shows error
 
 ---
 

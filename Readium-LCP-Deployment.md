@@ -175,7 +175,6 @@ services:
       # Readium LCP
       EVILFLOWERS_READIUM_LCPSV_URL: "http://lcpadmin:yourpassword@readium:8989"
       EVILFLOWERS_READIUM_LSDSV_URL: "http://readium:8990"
-      EVILFLOWERS_READIUM_LCPENCRYPT_NOTIFY_URL: "http://django:8000/api/readium/hooks/encryption"
       EVILFLOWERS_READIUM_BASE_URL: "https://your-domain.com"
     ports:
       - "8000:8000"
@@ -195,7 +194,8 @@ services:
       - ./data/readium/cert/privkey.pem:/usr/local/var/readium/lcp/cert/privkey.pem
       - ./data/logs/readium:/var/log/readium
     ports:
-      - "8988:8988"   # Optional: expose for debugging only
+      - "8989:8989"   # Optional: expose for debugging only
+      - "8990:8990"   # Optional: expose for debugging only
 
   evilflowers-lcpencrypt-worker:
     image: "ghcr.io/evilflowerscatalog/evilflowers-lcpencrypt-worker:master"
@@ -225,13 +225,13 @@ All three must use the **same host path** and the **same container path**.
 
 | Variable | Example | Description |
 |----------|---------|-------------|
-| `EVILFLOWERS_STORAGE_FILESYSTEM_DATADIR` | `/usr/local/app/private` | Must match the shared mount path |
-| `EVILFLOWERS_READIUM_LCPSV_URL` | `http://user:pass@readium:8989` | LCP License Server (internal, with htpasswd credentials) |
-| `EVILFLOWERS_READIUM_LSDSV_URL` | `http://readium:8990` | LCP Status Server (internal) |
-| `EVILFLOWERS_READIUM_LCPENCRYPT_NOTIFY_URL` | `http://django:8000/api/readium/hooks/encryption` | Webhook URL the worker calls after encryption |
-| `EVILFLOWERS_READIUM_BASE_URL` | `https://your-domain.com` | Public base URL for content URLs in licenses |
-| `EVILFLOWERS_EVENT_BROKER_EXECUTOR` | `apps.events.services.CeleryEventExecutionService` | Use Celery as event broker |
-| `CELERY_BROKER_URL` | `redis://redis:6379/7` | Redis database 7 for Celery |
+| `EVILFLOWERS_STORAGE_FILESYSTEM_DATADIR` | `/usr/local/app/private` | Shared storage mount |
+| `EVILFLOWERS_READIUM_LCPSV_URL` | `http://user:pass@readium:8989` | LCP License Server (with htpasswd creds) |
+| `EVILFLOWERS_READIUM_LSDSV_URL` | `http://readium:8990` | LCP Status Server |
+| `EVILFLOWERS_READIUM_BASE_URL` | `https://your-domain.com` | Public base URL for content URLs |
+| `EVILFLOWERS_READIUM_LCPENCRYPT_NOTIFY_URL` | _(deprecated)_ | No longer used — setting exists but the encryption service does not pass it to the worker |
+| `EVILFLOWERS_EVENT_BROKER_EXECUTOR` | `apps.events.services.CeleryEventExecutionService` | Celery event broker |
+| `CELERY_BROKER_URL` | `redis://redis:6379/7` | Redis broker |
 
 ### lcpencrypt Worker
 
@@ -240,7 +240,7 @@ All three must use the **same host path** and the **same container path**.
 | `BROKER` | `redis://redis:6379/7` | Must use the same Redis database as Django's Celery |
 | `STORAGE_PATH` | `/usr/local/app/private` | Must match the shared mount path |
 
-The worker receives `lcpsv` and `notify` URLs as task parameters from Django -- these are not configured as worker environment variables.
+The worker receives `lcpsv` and `url` as task parameters from Django — these are not configured as worker environment variables.
 
 ## Encryption Flow (Filesystem)
 
@@ -250,23 +250,27 @@ When an admin uploads a publication to a readium-enabled entry:
 1. Django saves file to:
    /usr/local/app/private/catalogs/{catalog_id}/{entry_id}/content.epub
 
-2. Django queues Celery task with:
+2. Django sets EncryptedContent status to REGISTERED optimistically, then queues
+   a Celery task with:
    input_file  = "catalogs/{catalog_id}/{entry_id}/content.epub"
-   storage     = "catalogs/{catalog_id}/{entry_id}"
-   filename    = "encrypted/{lcp_content_id}.lcp.epub"
+   contentid   = {lcp_content_id}   (UUID, no extension)
+   storage     = "catalogs/{catalog_id}/{entry_id}/encrypted"
+   filename    = {lcp_content_id}   (no extension; lcpencrypt appends .lcpdf/.epub)
    lcpsv       = "http://user:pass@readium:8989"
-   notify      = "http://django:8000/api/readium/hooks/encryption"
+   url         = "https://your-domain.com/readium/v1/content"
+
+   Note: no -notify parameter is passed. LCP server registration via -lcpsv is
+   sufficient. The status is set optimistically because lcpencrypt registers
+   synchronously with the LCP server before returning, and encryption typically
+   completes in under one second.
 
 3. Worker resolves paths against STORAGE_PATH:
    input  = /usr/local/app/private/catalogs/{catalog_id}/{entry_id}/content.epub
-   output = /usr/local/app/private/catalogs/{catalog_id}/{entry_id}/encrypted/{id}.lcp.epub
+   output = /usr/local/app/private/catalogs/{catalog_id}/{entry_id}/encrypted/{lcp_content_id}.lcpdf
 
 4. Worker runs lcpencrypt binary:
    - Encrypts file with AES-256
-   - Notifies LCP Server (PUT /content/{content_id})
-   - POSTs to webhook (http://django:8000/api/readium/hooks/encryption)
-
-5. Django webhook marks EncryptedContent as COMPLETED -> REGISTERED
+   - Registers content with LCP Server via -lcpsv (PUT /content/{content_id})
 ```
 
 ## Enabling Readium on Entries
@@ -345,6 +349,8 @@ docker compose exec django rm /usr/local/app/private/test_shared
 
 ### 4. Test license creation
 
+The user must have a passphrase set on their profile before requesting a license. The passphrase is stored on the user account, not submitted per request.
+
 ```http
 POST /readium/v1/licenses
 Authorization: Bearer <token>
@@ -352,11 +358,11 @@ Content-Type: application/json
 
 {
   "entry_id": "<entry_uuid>",
-  "user_passphrase": "test-passphrase",
-  "passphrase_hint": "test",
-  "duration_days": 14
+  "duration": "14 00:00:00"
 }
 ```
+
+The `duration` field uses Django's duration string format: `"DD HH:MM:SS"`. For 14 days use `"14 00:00:00"`. The `starts_at` field is optional and defaults to the current time.
 
 Then download the license file:
 
@@ -365,7 +371,7 @@ GET /readium/v1/licenses/{license_id}.lcpl
 Authorization: Bearer <token>
 ```
 
-Open the `.lcpl` file in [Thorium Reader](https://www.edrlab.org/software/thorium-reader/) and enter the passphrase to verify end-to-end flow.
+Open the `.lcpl` file in [Thorium Reader](https://www.edrlab.org/software/thorium-reader/) and enter the user's passphrase to verify end-to-end flow.
 
 ## Troubleshooting
 
@@ -374,12 +380,12 @@ Open the `.lcpl` file in [Thorium Reader](https://www.edrlab.org/software/thoriu
 - Check worker logs: `docker compose logs evilflowers-lcpencrypt-worker`
 - Verify the worker can read the input file at `STORAGE_PATH/{input_file}`
 - Verify the worker can reach the LCP Server at the `lcpsv` URL
-- Verify the webhook URL (`notify`) is reachable from the worker container
 
-### Webhook returns 404
+### LCP Server returns 404 on content registration
 
-- Verify `EVILFLOWERS_READIUM_LCPENCRYPT_NOTIFY_URL` points to `http://django:8000/api/readium/hooks/encryption`
-- Check Django URL configuration includes the readium URLs
+- Check that `EVILFLOWERS_READIUM_LCPSV_URL` contains valid htpasswd credentials
+- Verify the `readium` service is reachable from the worker container on port 8989
+- Check Django URL configuration includes the readium URLs at `readium/v1/`
 
 ### Permission denied on shared volume
 
