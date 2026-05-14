@@ -570,16 +570,95 @@ lsd:
 
 ### Entry Configuration
 
-To enable Readium LCP for an entry, set the following fields in `entry.config`:
+Configure per-entry LCP behaviour through the standard entry write endpoint:
 
-```python
-entry.config = {
-    "readium_enabled": True,
-    "readium_amount": 5  # Max concurrent licenses
+```http
+PUT /api/v1/catalogs/{catalog_id}/entries/{entry_id}
+Content-Type: application/json
+
+{
+  "config": {
+    "readium_enabled": true,
+    "readium_amount": 5
+  }
 }
 ```
 
-The default value for `readium_enabled` is `False` and for `readium_amount` is `1`.
+The default value for `readium_enabled` is `false` and for `readium_amount` is `1`. `readium_amount` is the maximum number of concurrent **active** licenses on this entry; the form validator rejects values below `1`.
+
+Partial updates are supported — keys omitted from `config` retain their stored value. To change only `readium_amount`, send `{ "config": { "readium_amount": 5 } }` and `readium_enabled` (and every other config key) is preserved.
+
+#### Reducing `readium_amount`
+
+`readium_amount` reductions that would over-saturate the entry are **hard-rejected** at the API layer. If 4 licenses are currently active and you `PUT` `readium_amount=2`, the server returns:
+
+```http
+HTTP/1.1 409 Conflict
+Content-Type: application/problem+json
+
+{
+  "title": "Cannot reduce readium_amount below current active license count",
+  "type": "/readium-amount-below-active-count",
+  "detail": "Requested readium_amount=2 is below the current active license count=4. Revoke or wait for excess licenses to terminate, then retry.",
+  "additional_data": {
+    "current_active_count": 4,
+    "requested_readium_amount": 2,
+    "licenses_url": "/readium/v1/licenses?entry_id={uuid}&state=active"
+  }
+}
+```
+
+Operator playbook to reduce:
+
+1. `GET /readium/v1/licenses?entry_id={uuid}&state=active` — list the active licenses.
+2. For each license you intend to terminate early, `PATCH /readium/v1/licenses/{license_id} { "state": "revoked" }`. Or wait for natural attrition (return / expiry).
+3. When `active_count <= desired_amount`, retry the `PUT`.
+
+Equality is allowed: `readium_amount == active_count` succeeds.
+
+#### Detecting pre-existing over-saturation
+
+Entries whose `readium_amount` was written via direct JSON before IP-004 may carry `active_count > readium_amount`. The form validator only catches new writes, so legacy state is surfaced on the entry serializer (`active_count`, `over_saturated`) and via a list filter:
+
+```
+GET /api/v1/entries?over_saturated=true
+```
+
+These entries need manual remediation (same revoke-or-wait playbook above).
+
+#### Saturation filtering
+
+Operators can find entries by computed LCP state:
+
+```
+GET /api/v1/entries?lcp_state=fully_borrowed
+GET /api/v1/entries?lcp_state=fully_borrowed,available_in_days
+```
+
+Valid values: `not_lcp`, `available_now`, `available_in_days`, `active_loan_for_user`, `fully_borrowed`. The filter is computed per-request and is linear in catalog size — pair with pagination.
+
+### Permissions
+
+License management permissions are split between state changes (admin-friendly) and content downloads (owner-only):
+
+- **`PATCH /readium/v1/licenses/{id}` (return / revoke / cancel)** — license owner OR catalog manager (`UserCatalog.Mode.MANAGE`) OR superuser.
+- **`GET /readium/v1/licenses/{id}.lcpl` (download `.lcpl`)** — license owner only. Catalog managers and superusers are NOT exempted; break-glass content access goes through a separate audited management command.
+- **License list (`GET /readium/v1/licenses?entry_id=…`)** — owner sees their own; catalog manager sees licenses on entries in catalogs they MANAGE; superuser sees all.
+- **Reservation list (`GET /readium/v1/reservations?entry_id=…`)** — symmetric with licenses; catalog managers see row-level data including `user_id` and `position`.
+
+### Audit query for legacy bad values
+
+If you suspect direct-JSON writes set `readium_amount<1` or omitted the key on a `readium_enabled=true` entry, run:
+
+```sql
+SELECT id, title, catalog_id, config->>'readium_amount' AS amount
+  FROM entries
+ WHERE config->>'readium_enabled' = 'true'
+   AND (config->>'readium_amount' IS NULL
+        OR (config->>'readium_amount')::int < 1);
+```
+
+Fix any rows surfaced with a direct `UPDATE`. The form validator from IP-004 prevents new bad writes.
 
 ### User Passphrase Setup
 
