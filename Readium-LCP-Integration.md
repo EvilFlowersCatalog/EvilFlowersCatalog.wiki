@@ -8,10 +8,14 @@ This document describes the complete Readium LCP (Licensed Content Protection) i
 - [Architecture](#architecture)
 - [Components](#components)
 - [Workflows](#workflows)
+- [Reservation Queue](#reservation-queue)
+- [Renewal Policy](#renewal-policy)
+- [Notifications](#notifications)
+- [Background Tasks](#background-tasks)
 - [API Endpoints](#api-endpoints)
 - [Configuration](#configuration)
 - [Database Models](#database-models)
-- [Deprecated and Dead Code](#deprecated-and-dead-code)
+- [Management Commands](#management-commands)
 
 ---
 
@@ -129,25 +133,39 @@ Communicates with the LCP Status Server (lsd).
 - `return_license(license)` - Returns license (ends immediately, updates LCP Server rights)
 - `renew_license(license, new_end_date)` - Extends license validity, updates LCP Server rights
 - `cancel_license(license, reason)` - User-initiated cancellation
-- `get_license_status(license)` - Query current status (not exposed via API, see [Deprecated and Dead Code](#deprecated-and-dead-code))
-- `get_registered_devices(license)` - List registered devices (not exposed via API)
-- `check_overshared_licenses(device_threshold)` - Detect abuse (not called anywhere)
+
+Reads from the Status Server (status document, registered device list, oversharing scans) are not implemented on the client. The dashboards and oversharing tool work off the local `License` rows (which the LSD proxy keeps in sync via `device_count`) — see [Management Commands](#management-commands).
 
 #### LicenseService
 
 Manages the complete license lifecycle.
 
 **Key Methods**:
-- `get_entry_availability(entry, start_date, end_date)` - Calendar-based availability
+- `get_entry_availability(entry, start_date, end_date)` - Calendar-based availability (also reports `active_count`, `over_saturated`, `queue_length`)
 - `can_user_borrow(entry, user, start_date, end_date)` - Pre-creation validation
-- `create_license(entry, user, start_date, duration_days, ...)` - **Main entry point** for license creation; the user must have `lcp_passphrase_hash` set on their profile
+- `create_license(entry, user, start_date, duration_days, ...)` - **Main entry point** for license creation; the user must have `lcp_passphrase_hash` set on their profile (or pass an explicit `user_passphrase` / `passphrase_hash` — used by the certification-bundle command)
 - `fetch_fresh_license(license)` - Used by License Gateway
 - `renew_license(license, new_duration_days)` - Extend license
 - `return_license(license)` - End license immediately
 - `revoke_license(license, reason)` - Permanent revocation
 - `cancel_license(license, reason)` - User cancellation
-- `get_license_status(license)` - Delegates to StatusServerClient (not exposed via API)
-- `get_registered_devices(license)` - Delegates to StatusServerClient (not exposed via API)
+
+Every terminal-state transition (`return_license` / `revoke_license` / `cancel_license`) calls `ReservationService.promote_next(entry)` to flip the head of the reservation queue from `queued` to `available`.
+
+#### ReservationService
+
+Manages the per-entry reservation queue (see [Reservation Queue](#reservation-queue)).
+
+**Key Methods**:
+- `enqueue(entry, user)` - Place user at the tail of the queue
+- `cancel(reservation)` - User-cancel a `queued`/`available` reservation; trailing positions reflow
+- `claim(reservation)` - Convert an `available` reservation into a real License (delegates to `LicenseService.create_license`)
+- `promote_next(entry)` - Internal: flip the head reservation to `available` when a slot frees
+- `expire_unclaimed()` - Internal: sweep `available` reservations past their `claim_deadline` and promote the next user (called by the Celery beat job)
+
+#### Renewal policy (`renew_policy.evaluate_renew`)
+
+A pure decision function consulted by the `LicenseRenewalsView` (the `renew_custom_url` callback target). See [Renewal Policy](#renewal-policy).
 
 ### 2. Models
 
@@ -157,12 +175,11 @@ Tracks encryption status per publication (one per Acquisition).
 
 **Fields**:
 - `acquisition` (OneToOneField) - Link to Acquisition
-- `status` (CharField) - pending / encrypting / completed / failed / registered
+- `status` (CharField) - `pending` / `completed` / `failed` / `registered`
 - `lcp_content_id` (CharField) - Unique UUID for this encrypted content
 - `encrypted_path` (CharField) - Path to encrypted file
 - `encrypted_url` (URLField) - Public download URL (set optimistically at queue time)
-- `encryption_algorithm` (CharField) - Always `http://www.w3.org/2001/04/xmlenc#aes256-cbc`
-- `content_key_encrypted` (TextField) - Field exists but is never populated
+- `encryption_algorithm` (CharField) - Always `http://www.w3.org/2001/04/xmlenc#aes256-cbc` (LCP spec value, recorded as metadata)
 - `encrypted_at`, `registered_at` (DateTimeField) - Timestamps
 - `error_message` (TextField) - Error details if failed
 
@@ -176,12 +193,26 @@ Represents a user license for an entry.
 - `entry` (ForeignKey) - Entry being licensed
 - `user` (ForeignKey) - User owning the license
 - `encrypted_content` (ForeignKey) - Link to encrypted content (shared across users)
-- `state` (CharField) - ready / active / returned / expired / revoked / cancelled
+- `state` (CharField) - `ready` / `active` / `returned` / `expired` / `revoked` / `cancelled`
 - `starts_at`, `expires_at` (DateTimeField) - License validity period
 - `lcp_license_id` (UUIDField) - LCP Server license ID
 - `passphrase_hint` (CharField) - User's passphrase hint
 - `passphrase_hash` (CharField) - SHA-256 hash of passphrase (uppercase hex)
-- `device_count` (PositiveIntegerField) - Number of registered devices
+- `device_count` (PositiveIntegerField) - Mirrors the LSD-tracked device count; bumped from `DeviceRegistrationProxyView` and queryable via `?device_count__gte=N` for oversharing scans (IP-003 Phase 2)
+
+#### Reservation
+
+A user's place in the queue for a fully-borrowed LCP-enabled entry (IP-003 Phase 3).
+
+**Fields**:
+- `entry` (ForeignKey) - Entry being queued for
+- `user` (ForeignKey) - User holding the spot in line
+- `position` (PositiveIntegerField) - 1-based queue position while `queued`; left untouched once promoted
+- `status` (CharField) - `queued` / `available` / `claimed` / `expired` / `cancelled`
+- `requested_at`, `available_at`, `claim_deadline` (DateTimeField)
+- `claimed_license` (ForeignKey → License, nullable) - Set when the user successfully claims
+
+A partial unique constraint enforces "one non-terminal reservation per (entry, user)". See [Reservation Queue](#reservation-queue) for the state machine.
 
 ### 3. Signal Handler
 
@@ -364,7 +395,88 @@ Admin → PUT /readium/v1/licenses/{id}  {"state": "revoked"}
   → StatusServerClient.revoke_license()
       → PATCH /licenses/{lcp_license_id}/status  {"status": "revoked"}
       → license.state = REVOKED (permanent)
+      → ReservationService.promote_next(entry)  -- promotes head of queue, if any
 ```
+
+`return_license`, `revoke_license`, and `cancel_license` all call `promote_next` at the end so the freed slot is offered to the next reservation atomically.
+
+---
+
+## Reservation Queue
+
+When an LCP-enabled entry is fully borrowed, users can place themselves in the queue via `POST /readium/v1/reservations`. The queue is a first-class declarative resource — clients only PATCH `cancelled` or `claimed`; the server drives promotions and expiries.
+
+### State machine
+
+```
+       POST /reservations
+              │
+              ▼
+        ┌──────────┐    promote_next     ┌────────────┐
+        │  queued  │ ───────────────────▶│  available │
+        └──────────┘                     └────────────┘
+              │                          │      │
+              │ PATCH cancelled          │      │ PATCH claimed
+              ▼                          │      ▼
+        ┌──────────┐                     │ ┌───────────┐
+        │ cancelled│                     │ │  claimed  │ (sets claimed_license)
+        └──────────┘                     │ └───────────┘
+                                         │ claim_deadline passes
+                                         ▼
+                                  ┌────────────┐
+                                  │  expired   │
+                                  └────────────┘
+```
+
+- **Enqueue** (`POST /reservations`): rejected if the user already has an active license or a non-terminal reservation on the entry, or if they're over `EVILFLOWERS_READIUM_MAX_RESERVATIONS_PER_USER`. A `SELECT FOR UPDATE` on the queued rows is used to compute the tail position atomically.
+- **Promotion** (`queued → available`): fired implicitly when a license enters a terminal state (return / revoke / cancel) and a slot frees. Uses `SELECT FOR UPDATE SKIP LOCKED` on the head row so only one worker promotes at a time. Trailing positions reflow.
+- **Claim** (`PATCH {"status": "claimed"}`): converts an `available` reservation into a real License by delegating to `LicenseService.create_license`. Returns the new License with a `Location: /readium/v1/licenses/{id}` header.
+- **Expiry**: the Celery beat job `sweep_unclaimed_reservations` runs every minute, marks any `available` reservation past `claim_deadline` as `expired`, then promotes the next head.
+
+There are no client-callable endpoints for `promote` or `expire` — those transitions are server-side only.
+
+---
+
+## Renewal Policy
+
+The Status Server's `renew_custom_url` template points at `POST /readium/v1/licenses/{id}/renewals`. The endpoint consults `apps.readium.services.renew_policy.evaluate_renew` and returns either:
+
+- **200 OK** + LSD-style document on allow, *then* delegates to `LicenseService.renew_license` so the LCP Server and Status Server are updated.
+- **403 Forbidden** with RFC 7807 problem-details on deny.
+
+`evaluate_renew` denies when:
+
+1. The license is in a terminal state (`revoked` / `cancelled` / `expired`).
+2. There is a non-terminal reservation on the entry — other users are waiting.
+3. The license was created within `EVILFLOWERS_READIUM_RENEW_EMBARGO_DAYS` (post-acquisition embargo).
+4. The requested new end exceeds `EVILFLOWERS_READIUM_MAX_RENEW_DAYS` from now (or the requested end is in the past).
+
+If `requested_end` is omitted, the policy uses `now + EVILFLOWERS_READIUM_MAX_RENEW_DAYS`.
+
+---
+
+## Notifications
+
+`apps/readium/signals.py` wires `pre_save`/`post_save` on License, Reservation, and User into the IP-002 NotificationService. All dispatches go via `apps.notifications.tasks.send_notification.delay(...)`. The `EVILFLOWERS_NOTIFICATIONS_ENABLED` switch gates the entire path.
+
+| Trigger | Notification type |
+|---------|-------------------|
+| License `state` → `returned` | `license_returned` |
+| License `state` → `revoked` | `license_revoked` |
+| Reservation created (`queued`) | `reservation_placed` (includes `position`, `claim_window_hours`) |
+| Reservation → `available` | `reservation_available` (includes `claim_deadline`, `claim_url`) |
+| Reservation → `expired` | `reservation_expired` |
+| User `lcp_passphrase_hash` rotated | `passphrase_changed` (suppressed on clear) |
+| Daily 06:00 UTC sweep — license expiring within N days | `license_expiring_soon` (NotificationLog dedup per day) |
+
+---
+
+## Background Tasks
+
+`apps/readium/tasks.py` registers two Celery tasks:
+
+- `sweep_unclaimed_reservations` — every minute (beat). Expires `available` reservations past `claim_deadline` and promotes the next user.
+- `notify_expiring_licenses` — daily 06:00 UTC. Sends `license_expiring_soon` for any active license expiring within `EVILFLOWERS_READIUM_EXPIRY_REMINDER_DAYS`. Dedup'd against `NotificationLog` so each (license, day) is reminded at most once.
 
 ---
 
@@ -421,6 +533,10 @@ List licenses. Non-superusers see only their own licenses.
 | `starts_at__lte` | ISO 8601 | Licenses starting on or before this datetime |
 | `expires_at__gte` | ISO 8601 | Licenses expiring on or after this datetime |
 | `expires_at__lte` | ISO 8601 | Licenses expiring on or before this datetime |
+| `device_count__gte` | int | Licenses with at least this many registered devices (oversharing discovery — IP-003 Phase 2) |
+| `device_count__lte` | int | Upper bound on device count |
+
+Non-superusers see their own licenses *and* licenses on entries in catalogs they have `UserCatalog.Mode.MANAGE` on. Superusers see everything.
 
 **Response**:
 ```json
@@ -459,7 +575,7 @@ Get license details (Base serializer, no nested entry).
 
 ### PUT /licenses/{id}
 
-Update license state and optionally duration.
+Update license state and optionally duration. Allowed for the license owner, catalog managers of the entry's catalog (`UserCatalog.Mode.MANAGE`), and superusers (`check_license_state_manage` permission, IP-004 Phase 4).
 
 **Request body**:
 ```json
@@ -474,29 +590,94 @@ Update license state and optionally duration.
 | `state` | string | No | New state: `active`, `returned`, `renewed`, `revoked`, `cancelled` |
 | `duration` | Duration string | No | Used with `state=renewed` to set renewal period |
 
+### POST /licenses/{id}/renewals
+
+Renewal sub-resource — the target of the LCP Status Server's `renew_custom_url` template (IP-003 Phase 3e). See [Renewal Policy](#renewal-policy) for the deny rules.
+
+**Request body**:
+```json
+{ "requested_end": "2026-06-01T00:00:00Z" }
+```
+
+`requested_end` is optional; when omitted the policy uses `now + EVILFLOWERS_READIUM_MAX_RENEW_DAYS`.
+
+**Responses**:
+- `200 OK` with `Content-Type: application/vnd.readium.license.status.v1.0+json` and a small status document `{license_id, expires_at}`. The license's `expires_at` and the upstream LCP Server rights are already updated.
+- `403 Forbidden` with `Content-Type: application/problem+json` and `detail` carrying the policy reason.
+
+### LSD Proxy
+
+All reading-app interactions with the Status Server go through these proxy endpoints — the upstream LSD is never exposed directly. Link URLs in responses are rewritten to point back through the proxy.
+
+| Endpoint | Method | Purpose |
+|----------|--------|---------|
+| `/licenses/{id}/status` | GET | License Status Document |
+| `/licenses/{id}/register` | POST | Device registration (bumps local `device_count`; flips `state` `ready → active`) |
+| `/licenses/{id}/return` | PUT | Loan return (delegates to `StatusServerClient.return_license`) |
+| `/licenses/{id}/renew` | PUT | Loan renewal (passes through `id`, `name`, `end` query params) |
+
+All four respond with `Content-Type: application/vnd.readium.license.status.v1.0+json`. Upstream failures return `502 Bad Gateway` with a problem-details body.
+
+### Reservations
+
+| Endpoint | Method | Purpose |
+|----------|--------|---------|
+| `/reservations` | GET | List the caller's reservations (catalog managers see reservations on entries in catalogs they MANAGE, with full row-level data) |
+| `/reservations` | POST | Place a reservation. Body: `{"entry_id": "<uuid>"}`. `409 Conflict` on duplicate/active-license/cap. |
+| `/reservations/{id}` | GET | Read a reservation (owner or superuser) |
+| `/reservations/{id}` | PATCH | Mutate status. Body: `{"status": "cancelled"}` or `{"status": "claimed"}` — `claimed` returns a new `License` with `Location: /readium/v1/licenses/{id}` and HTTP 201. |
+
+Filters on the list endpoint: `entry_id`, `user_id`, `status` (comma-separated for OR).
+
 ### GET /entries/{id}/availability
 
 Get availability calendar for an entry.
 
 **Query parameters**:
-- `start_date`: Start of date range (ISO 8601)
-- `end_date`: End of date range (ISO 8601)
+- `start_date`: Start of date range (ISO 8601 date)
+- `end_date`: End of date range (ISO 8601 date)
 
 **Response**:
 ```json
 {
   "available": true,
   "max_concurrent": 5,
+  "active_count": 4,
+  "over_saturated": false,
+  "queue_length": 2,
   "calendar": [
     {
-      "date": "2025-01-01",
+      "date": "2026-01-01",
       "available_slots": 3,
       "total_slots": 5,
+      "active_count": 2,
+      "over_saturated": false,
       "is_available": true
     }
-  ]
+  ],
+  "encryption": {
+    "status": "registered",
+    "ready_for_licensing": true,
+    "encrypted_at": "2025-12-01T10:00:00Z",
+    "error_message": null
+  }
 }
 ```
+
+### Entry Encryption
+
+| Endpoint | Method | Purpose |
+|----------|--------|---------|
+| `/entries/{id}/encryption` | GET | Encryption status for the entry's PDF/EPUB acquisition |
+| `/entries/{id}/encryption` | POST | Trigger encryption. Body: `{"force": true}` to re-encrypt. Requires `core.change_entry`. |
+
+### Publication Manifest
+
+`GET /readium/v1/publications/{entry_id}/manifest.json` — returns the RWPM manifest used by LCP-aware reading apps. Content-Type: `application/webpub+json`.
+
+### Passphrase Hint
+
+`GET /readium/v1/hint` — HTML page that LCP licenses link to via the `hint` rel. Tells the user where to recover their passphrase.
 
 ### POST /hooks/encryption
 
@@ -516,6 +697,10 @@ The webhook is not required for normal operation because the service uses optimi
 ```
 
 If this webhook returns a non-2xx status, `lcpencrypt` will roll back by deleting the content from the LCP server. The endpoint must always return 2xx on success.
+
+### Encrypted Content Download
+
+`GET /readium/v1/content/{lcp_content_id}` (and `…/{lcp_content_id}.lcpdf`) — public download of the encrypted publication. Safe to expose because the bytes are encrypted; the LCP license is what gates decryption.
 
 ---
 
@@ -543,9 +728,24 @@ EVILFLOWERS_READIUM_DATADIR = '/mnt/readium'
 # Provider URL embedded in LCP licenses (optional)
 # Default: falls back to EVILFLOWERS_READIUM_BASE_URL
 EVILFLOWERS_READIUM_PROVIDER_URL = 'https://yourdomain.com'
-```
 
-> **Deprecated**: `EVILFLOWERS_READIUM_LCPENCRYPT_NOTIFY_URL` is defined in settings and present in `.env.example` and `compose.yml` for backwards compatibility, but it is **no longer read by any service code**. See [Deprecated and Dead Code](#deprecated-and-dead-code).
+# Default loan duration when callers don't specify one
+EVILFLOWERS_READIUM_DEFAULT_BORROW_DURATION_DAYS = 14
+
+# IP-003: renewal policy (see Renewal Policy section)
+EVILFLOWERS_READIUM_MAX_RENEW_DAYS = 14
+EVILFLOWERS_READIUM_RENEW_EMBARGO_DAYS = 30
+
+# IP-003: oversharing detection — threshold for `check_overshared_licenses`
+EVILFLOWERS_READIUM_OVERSHARE_THRESHOLD = 5
+
+# IP-003: reservation queue (see Reservation Queue section)
+EVILFLOWERS_READIUM_RESERVATION_CLAIM_HOURS = 48
+EVILFLOWERS_READIUM_MAX_RESERVATIONS_PER_USER = 5
+
+# IP-003: lifecycle notifications — daily expiring-soon reminder window
+EVILFLOWERS_READIUM_EXPIRY_REMINDER_DAYS = 3
+```
 
 ### LCP License Server Configuration
 
@@ -689,12 +889,11 @@ CREATE TABLE encrypted_contents (
     created_at TIMESTAMP,
     updated_at TIMESTAMP,
     acquisition_id UUID UNIQUE NOT NULL,  -- OneToOne
-    status VARCHAR(20),  -- pending/encrypting/completed/failed/registered
+    status VARCHAR(20),                   -- pending/completed/failed/registered
     lcp_content_id VARCHAR(255) UNIQUE,
     encrypted_path VARCHAR(500),
     encrypted_url VARCHAR(500),
-    encryption_algorithm VARCHAR(50),  -- always AES-256-CBC URI
-    content_key_encrypted TEXT,        -- field exists; never populated
+    encryption_algorithm VARCHAR(50),     -- always AES-256-CBC URI
     encrypted_at TIMESTAMP,
     registered_at TIMESTAMP,
     error_message TEXT
@@ -710,16 +909,44 @@ CREATE TABLE licenses (
     updated_at TIMESTAMP,
     entry_id UUID NOT NULL,
     user_id UUID NOT NULL,
-    encrypted_content_id UUID,  -- ForeignKey to EncryptedContent
-    state VARCHAR(15),  -- ready/active/returned/expired/revoked/cancelled
+    encrypted_content_id UUID,            -- ForeignKey to EncryptedContent
+    state VARCHAR(15),                    -- ready/active/returned/expired/revoked/cancelled
     starts_at TIMESTAMP NOT NULL,
     expires_at TIMESTAMP NOT NULL,
     lcp_license_id UUID UNIQUE,
     passphrase_hint VARCHAR(255),
-    passphrase_hash VARCHAR(64),  -- SHA-256 uppercase hex
+    passphrase_hash VARCHAR(64),          -- SHA-256 uppercase hex
     device_count INTEGER,
     UNIQUE(entry_id, user_id, state)
 );
+```
+
+### Reservation
+
+```sql
+CREATE TABLE reservations (
+    id UUID PRIMARY KEY,
+    created_at TIMESTAMP,
+    updated_at TIMESTAMP,
+    entry_id UUID NOT NULL,
+    user_id UUID NOT NULL,
+    position INTEGER NOT NULL,
+    status VARCHAR(16),                   -- queued/available/claimed/expired/cancelled
+    requested_at TIMESTAMP NOT NULL,
+    available_at TIMESTAMP,
+    claim_deadline TIMESTAMP,
+    claimed_license_id UUID                -- nullable FK → licenses.id
+);
+
+-- Partial unique index — one non-terminal reservation per (entry, user)
+CREATE UNIQUE INDEX uniq_active_reservation_per_user_entry
+    ON reservations (entry_id, user_id)
+    WHERE status IN ('queued', 'available');
+
+CREATE INDEX reservations_entry_status_position_idx
+    ON reservations (entry_id, status, position);
+CREATE INDEX reservations_status_claim_deadline_idx
+    ON reservations (status, claim_deadline);
 ```
 
 ---
@@ -778,19 +1005,14 @@ CREATE TABLE licenses (
 
 ---
 
-## Deprecated and Dead Code
+## Management Commands
 
-The following items exist in the codebase but are no longer part of the active execution path. They are retained for reference or backwards compatibility only.
-
-| Item | Location | Notes |
-|------|----------|-------|
-| `readium_encrypt` management command | `apps/core/management/commands/readium_encrypt.py` | Legacy command replaced by `encrypt_readium_content`. Still passes `-notify` to the worker; the current service layer does not. |
-| `EVILFLOWERS_READIUM_LCPENCRYPT_NOTIFY_URL` | `settings/base.py`, `.env.example`, `compose.yml` | Defined in settings and referenced in legacy command, but not read by `ContentEncryptionService`. No `-notify` flag is passed to workers by the current service. |
-| `EncryptedContent.content_key_encrypted` | `apps/readium/models.py` | Field exists on the model and in the database but is never set by any code path. |
-| `EncryptedContent.encryption_algorithm` | `apps/readium/models.py` | Always contains the default value `http://www.w3.org/2001/04/xmlenc#aes256-cbc`; never set explicitly by service code. |
-| `LicenseService.get_license_status()` / `get_registered_devices()` | `apps/readium/services/license_service.py` | Implemented and delegating to `StatusServerClient`, but not exposed through any API view or URL route. |
-| `StatusServerClient.check_overshared_licenses()` | `apps/readium/services/status_server_client.py` | Implemented but never called from any view, task, or management command. |
-| `EncryptedContent.EncryptionStatus.ENCRYPTING` | `apps/readium/models.py` | Status value exists in the choices list but is never assigned anywhere in the codebase. |
+| Command | Purpose |
+|---------|---------|
+| `encrypt_readium_content [--catalog UUID] [--entry UUID] [--dry-run] [--force]` | Backfill `EncryptedContent` for readium-enabled entries that don't have one yet. Re-encryption uses `--force`. |
+| `check_overshared_licenses [--threshold N] [--revoke [--no-dry-run]]` | List licenses whose `device_count >= threshold` (default: `EVILFLOWERS_READIUM_OVERSHARE_THRESHOLD`). Operator workflow: review, then re-run with `--revoke --no-dry-run` to issue Status-Server revocations. Goes through `LicenseService.revoke_license`, so the queue gets promoted automatically. |
+| `generate_lcp_certification_bundle --entry UUID --output-dir PATH [--passphrase ...] [--test-user ...]` | Produce the six EDRLab certification artifacts (`buy_ready.lcpl`, `buy_cancelled.lcpl`, `buy_revoked.lcpl`, `loan_ready.lcpl`, `loan_expired.lcpl`, `protected.lcpdf`) plus a README. Drives every state transition through the real service layer (no DB shortcuts). |
+| `check_production_mode` | Post-EDRLab-patch smoke test — verifies the `/etc/evilflowers/lcp-secrets` directory exists with mode `0500`, that `cert.pem` / `key.pem` are mode `0400`, and that the LCP Server reports a v2.x profile. |
 
 ---
 
@@ -798,11 +1020,11 @@ The following items exist in the codebase but are no longer part of the active e
 
 When deploying this integration to existing instances:
 
-1. **Run migrations**: Creates `EncryptedContent` table and updates `License` model
-2. **Encrypt existing content**: For existing readium-enabled entries, manually trigger encryption via `ContentEncryptionService.encrypt_acquisition()` or by re-saving entries with `readium_enabled=True` (the signal handler will fire)
-3. **Update existing licenses**: Link old licenses to new EncryptedContent records
-4. **Update configuration**: Set all required environment variables
-5. **Deploy LCP/LSD servers**: Ensure internal network connectivity
+1. **Run migrations**: Brings `EncryptedContent`, `License`, and `Reservation` schemas up to date.
+2. **Encrypt existing content**: For existing readium-enabled entries, run `python manage.py encrypt_readium_content` (use `--dry-run` first). Re-saving an entry with `readium_enabled=True` also fires the signal handler.
+3. **Update configuration**: Set the required environment variables — see [Configuration](#configuration).
+4. **Deploy LCP/LSD servers**: Ensure internal network connectivity from the Django container and the lcpencrypt worker.
+5. **Enable Celery beat schedules**: `sweep_unclaimed_reservations` (every minute) and `notify_expiring_licenses` (daily 06:00 UTC) must be registered for the queue + reminder flows to work.
 
 ---
 

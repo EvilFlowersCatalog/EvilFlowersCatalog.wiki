@@ -223,15 +223,23 @@ All three must use the **same host path** and the **same container path**.
 
 ### Django (EvilFlowers Catalog)
 
-| Variable | Example | Description |
-|----------|---------|-------------|
-| `EVILFLOWERS_STORAGE_FILESYSTEM_DATADIR` | `/usr/local/app/private` | Shared storage mount |
-| `EVILFLOWERS_READIUM_LCPSV_URL` | `http://user:pass@readium:8989` | LCP License Server (with htpasswd creds) |
-| `EVILFLOWERS_READIUM_LSDSV_URL` | `http://readium:8990` | LCP Status Server |
-| `EVILFLOWERS_READIUM_BASE_URL` | `https://your-domain.com` | Public base URL for content URLs |
-| `EVILFLOWERS_READIUM_LCPENCRYPT_NOTIFY_URL` | _(deprecated)_ | No longer used — setting exists but the encryption service does not pass it to the worker |
-| `EVILFLOWERS_EVENT_BROKER_EXECUTOR` | `apps.events.services.CeleryEventExecutionService` | Celery event broker |
-| `CELERY_BROKER_URL` | `redis://redis:6379/7` | Redis broker |
+| Variable                                           | Example                                            | Description                                                                   |
+|----------------------------------------------------|----------------------------------------------------|-------------------------------------------------------------------------------|
+| `EVILFLOWERS_STORAGE_FILESYSTEM_DATADIR`           | `/usr/local/app/private`                           | Shared storage mount                                                          |
+| `EVILFLOWERS_READIUM_LCPSV_URL`                    | `http://user:pass@readium:8989`                    | LCP License Server (with htpasswd creds)                                      |
+| `EVILFLOWERS_READIUM_LSDSV_URL`                    | `http://readium:8990`                              | LCP Status Server                                                             |
+| `EVILFLOWERS_READIUM_BASE_URL`                     | `https://your-domain.com`                          | Public base URL for content URLs                                              |
+| `EVILFLOWERS_READIUM_PROVIDER_URL`                 | `https://your-domain.com`                          | Provider URL embedded in licenses; defaults to `EVILFLOWERS_READIUM_BASE_URL` |
+| `EVILFLOWERS_READIUM_DATADIR`                      | `/mnt/readium`                                     | Local directory for encrypted artifacts                                       |
+| `EVILFLOWERS_READIUM_DEFAULT_BORROW_DURATION_DAYS` | `14`                                               | Default loan duration                                                         |
+| `EVILFLOWERS_READIUM_MAX_RENEW_DAYS`               | `14`                                               | Maximum renewal extension (IP-003 §3e)                                        |
+| `EVILFLOWERS_READIUM_RENEW_EMBARGO_DAYS`           | `30`                                               | Days after license creation before renewals are allowed                       |
+| `EVILFLOWERS_READIUM_OVERSHARE_THRESHOLD`          | `5`                                                | Device-count threshold for the `check_overshared_licenses` command            |
+| `EVILFLOWERS_READIUM_RESERVATION_CLAIM_HOURS`      | `48`                                               | Claim window after a reservation flips to `available`                         |
+| `EVILFLOWERS_READIUM_MAX_RESERVATIONS_PER_USER`    | `5`                                                | Per-user cap on simultaneous non-terminal reservations                        |
+| `EVILFLOWERS_READIUM_EXPIRY_REMINDER_DAYS`         | `3`                                                | How many days ahead of expiry the daily reminder fires                        |
+| `EVILFLOWERS_EVENT_BROKER_EXECUTOR`                | `apps.events.services.CeleryEventExecutionService` | Celery event broker                                                           |
+| `CELERY_BROKER_URL`                                | `redis://redis:6379/7`                             | Redis broker                                                                  |
 
 ### lcpencrypt Worker
 
