@@ -1,37 +1,218 @@
 # Settings
 
-Some of the settings are configurable via same name environment variable.
+All settings live in `evil_flowers_catalog/settings/base.py` and are read through `django.conf.settings`. Almost every value is also exposed as an environment variable (a few are Python-only constants — those rows are marked `❌`). Settings without a default must be supplied for the feature they gate to work.
 
-| Setting                                | Environment variable support | Default                                           | Description                                                                                                                                                        |
-|----------------------------------------|------------------------------|---------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| EVILFLOWERS_PAGINATION_DEFAULT_LIMIT   | ✔️                           | 10                                                | Default page size in paginated response                                                                                                                            |
-| EVILFLOWERS_IMAGE_UPLOAD_MAX_SIZE      | ✔️                           | 5                                                 | Maximum image upload size in megabytes                                                                                                                             |
-| EVILFLOWERS_IMAGE_MIME                 | ❌                            | `image/gif` `image/jpeg` `image/png`              | List of supported image MIME types                                                                                                                                 |
-| EVILFLOWERS_IMAGE_THUMBNAIL            | ❌                            | `(768, 480)`                                      | Image thumbnail dimensions                                                                                                                                         |
-| EVILFLOWERS_FEEDS_NEW_LIMIT            | ✔️                           | 20                                                | Number of entries in the **Popular** and **Latest** feeds                                                                                                          |
-| EVILFLOWERS_CRON_JOBS                  | ❌                           | -                                                 | Definition of system CRON jobs                                                                                                                                     |
-| EVILFLOWERS_IDENTIFIERS                | ❌                           | `isbn` `doi` `google`                             | List of supported identifies                                                                                                                                       |
-| EVILFLOWERS_ENFORCE_USER_ACQUISITIONS  | ✔️                           | `0` `1`                                           | If enabled, `UserAcquisition` is created according to the  `EVILFLOWERS_USER_ACQUISITION_MODE` and `/data/v1/acquisitions/<uuid:acquisition_id>` returns HTTP 303 - See other |
-| EVILFLOWERS_USER_ACQUISITION_MODE      | ✔️                           | `single`                                          | User acquisition mode (check [Acqisitions - User acquisition modes](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki/Entries#user-acquisition-modes)) |
-| EVILFLOWERS_STORAGE_DRIVER             | ✔️                           | `apps...FileSystemStorage` | Storage driver (check [Storage](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki/Storage))                                                            |
-| EVILFLOWERS_STORAGE_FILESYSTEM_DATADIR | ✔️                           | -                                                 | Check [Storage - Filesystem storage](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki/Storage#filesystemstorage)                                      |
-| EVILFLOWERS_STORAGE_S3_HOST            | ✔️                           | -                                                 | Check [Storage - S3 storage](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki/Storage#s3storage)                                                      |
-| EVILFLOWERS_STORAGE_S3_ACCESS_KEY      | ✔️                           | -                                                 | Check [Storage - S3 storage](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki/Storage#s3storage)                                                      |
-| EVILFLOWERS_STORAGE_S3_SECRET_KEY      | ✔️                           | -                                                 | Check [Storage - S3 storage](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki/Storage#s3storage)                                                      |
-| EVILFLOWERS_STORAGE_S3_SECURE          | ✔️                           | False                                             | Check [Storage - S3 storage](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki/Storage#s3storage)                                                      |
-| EVILFLOWERS_STORAGE_S3_BUCKET          | ✔️                           | -                                                 | Check [Storage - S3 storage](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki/Storage#s3storage)                                                      |
-| EVILFLOWERS_MODIFIERS                  | ❌                            | -                                                 | File modifiers used in user acquisitions                                                                                                                           |
-| EVILFLOWERS_CONTACT_EMAIL              | ✔️                           | -                                                 | Administrator contact email address shown in the document intro generated in the user acquisitions                                                                 |
+## Core
+
+| Setting | Env | Default | Description |
+|---|---|---|---|
+| `SECRET_KEY` | ✔ | — | Django secret key. **Required in production.** |
+| `INSTANCE_NAME` | ✔ | `evilflowers.local` | Display name surfaced in error pages and OpenAPI metadata. |
+| `ALLOWED_HOSTS` | ✔ | `localhost` | `;`-separated hostnames. |
+| `SECURE_SSL_REDIRECT` | ✔ | `0` | Force HTTPS redirects when `1`. |
+| `MEDIA_ROOT` | ✔ | `{BASE_DIR}/media` | Local media directory. |
+| `DJANGO_LOG_LEVEL` | ✔ | `INFO` | Root logger level. |
+| `SENTRY_DSN` | ✔ | — | Optional Sentry DSN; enables the Sentry SDK when set. |
+
+## Database
+
+| Env | Default | Description |
+|---|---|---|
+| `PGHOST` | — | PostgreSQL host. |
+| `PGPORT` | `5432` | PostgreSQL port. |
+| `PGDATABASE` | — | Database name. |
+| `PGUSER` | — | Database user. |
+| `PGPASSWORD` | — | Database password. |
+
+## Redis & Celery
+
+| Env | Default | Description |
+|---|---|---|
+| `REDIS_HOST` | `127.0.0.1` | Redis host (cache + default Celery broker). |
+| `REDIS_PORT` | `6379` | Redis port. |
+| `REDIS_DATABASE` | `0` | Redis DB index. |
+| `CELERY_BROKER_URL` | `redis://{REDIS_HOST}:{REDIS_PORT}/{REDIS_DATABASE}` | Override to point Celery at a different broker. |
+| `CELERY_TASK_TIME_LIMIT` | `1800` | Hard time limit per task in seconds (default 30 min). |
+| `CELERY_TIMEZONE` | `UTC` | Celery scheduling timezone. |
+
+## Authentication
+
+| Setting | Env | Default | Description |
+|---|---|---|---|
+| `SECURED_VIEW_JWK` | ✔ | — | JSON Web Key used to sign JWT access/refresh/API tokens. **Required.** |
+| `SECURED_VIEW_JWT_ACCESS_TOKEN_EXPIRATION` | ✔ | `5` (minutes) | Access-token lifetime. |
+| `SECURED_VIEW_JWT_REFRESH_TOKEN_EXPIRATION` | ✔ | `1440` (minutes) | Refresh-token lifetime. |
+
+## Pagination, images, feeds, modifiers
+
+| Setting | Env | Default | Description |
+|---|---|---|---|
+| `EVILFLOWERS_PAGINATION_DEFAULT_LIMIT` | ✔ | `10` | Default page size for paginated REST responses. |
+| `EVILFLOWERS_IMAGE_UPLOAD_MAX_SIZE` | ✔ | `5` MB | Maximum image upload size. |
+| `EVILFLOWERS_IMAGE_MIME` | ❌ | `image/gif image/jpeg image/png` | Accepted image MIME types. |
+| `EVILFLOWERS_IMAGE_THUMBNAIL` | ❌ | `(768, 480)` | Thumbnail dimensions. |
+| `EVILFLOWERS_FEEDS_NEW_LIMIT` | ✔ | `20` | Item count for the **Latest** and **Popular** OPDS 1.2 feeds. |
+| `EVILFLOWERS_IDENTIFIERS` | ❌ | `isbn google doi dataverse_pid dataverse_dataset_id` | Recognized external identifier types. |
+| `EVILFLOWERS_MODIFIERS` | ❌ | `{"application/pdf": "apps.core.modifiers.pdf.PDFModifier"}` | MIME → modifier class for per-acquisition transformations (slicing, watermarking, …). |
+| `EVILFLOWERS_CONTACT_EMAIL` | ✔ (`CONTACT_EMAIL`) | `root@localhost` | Administrator contact address surfaced in PDF intro pages and notification footers. |
+| `EVILFLOWERS_BASE_URL` | ✔ | `http://{DJANGO_RUNSERVER_IP}:{DJANGO_RUNSERVER_PORT}` | Public base URL used to build absolute links in notifications and feeds. |
+| `EVILFLOWERS_ALLOWED_IP_RANGES` | ✔ | unset (disabled) | Comma-separated CIDRs that may download acquisitions. Empty disables IP gating. |
+
+## Acquisitions
+
+| Setting | Env | Default | Description |
+|---|---|---|---|
+| `EVILFLOWERS_ENFORCE_USER_ACQUISITIONS` | ✔ | `0` | When `1`, creating a `UserAcquisition` is required to download a file and `GET /api/v1/acquisitions/{id}` redirects with `HTTP 303 See Other`. |
+| `EVILFLOWERS_USER_ACQUISITION_MODE` | ✔ | `single` | `single` (only one `UserAcquisition` per (entry, user)) or `multiple`. See [Entries — Acquisitions](Entries.md#acquisitions). |
+
+## Storage
+
+See [Storage](Storage.md) for the full driver matrix.
+
+| Setting | Env | Default | Description |
+|---|---|---|---|
+| `EVILFLOWERS_STORAGE_DRIVER` | ✔ | `apps.files.storage.filesystem.FileSystemStorage` | Dotted path to the storage backend class. |
+| `EVILFLOWERS_STORAGE_FILESYSTEM_DATADIR` | ✔ | `{BASE_DIR}/data/evilflowers/storage` | Root directory for the filesystem driver. |
+| `EVILFLOWERS_STORAGE_S3_HOST` | ✔ | — | S3-compatible endpoint (e.g. `s3.amazonaws.com`, `minio:9000`). |
+| `EVILFLOWERS_STORAGE_S3_ACCESS_KEY` | ✔ | — | S3 access key. |
+| `EVILFLOWERS_STORAGE_S3_SECRET_KEY` | ✔ | — | S3 secret key. |
+| `EVILFLOWERS_STORAGE_S3_SECURE` | ✔ | `0` | TLS toggle (`1` = HTTPS). |
+| `EVILFLOWERS_STORAGE_S3_BUCKET` | ✔ | — | Target bucket. |
+
+## Event broker
+
+| Env | Default | Description |
+|---|---|---|
+| `EVILFLOWERS_EVENT_BROKER_EXECUTOR` | — | Dotted path to the executor (`apps.events.services.CeleryEventExecutionService` or `apps.events.services.KafkaEventExecutionService`). |
+| `EVILFLOWERS_EVENT_BROKER_TRANSFORMER` | — | Dotted path to the payload transformer. |
+| `KAFKA_HOST` | `127.0.0.1` | Kafka bootstrap host (used by `KafkaEventExecutionService`). |
+| `KAFKA_PORT` | `9092` | Kafka bootstrap port. |
+
+## Readium LCP
+
+See [Readium LCP Integration](Readium-LCP-Integration.md) and [Readium LCP Deployment](Readium-LCP-Deployment.md) for the full picture.
+
+| Setting | Default | Description |
+|---|---|---|
+| `EVILFLOWERS_READIUM_DATADIR` | `{BASE_DIR}/data/evilflowers/readium` | Local artifact directory (encrypted file staging). |
+| `EVILFLOWERS_READIUM_LCPSV_URL` | `http://127.0.0.1:8989` | LCP License Server URL. Include htpasswd creds for authenticated upstream. |
+| `EVILFLOWERS_READIUM_LSDSV_URL` | `http://127.0.0.1:8990` | LCP License Status Server URL. |
+| `EVILFLOWERS_READIUM_BASE_URL` | `http://{DJANGO_RUNSERVER_IP}:{DJANGO_RUNSERVER_PORT}` | Public base used inside LCP license link rewrites. |
+| `EVILFLOWERS_READIUM_PROVIDER_URL` | falls back to `EVILFLOWERS_READIUM_BASE_URL` | Provider URL embedded in `provider` field of every LCP license. |
+| `EVILFLOWERS_READIUM_DEFAULT_BORROW_DURATION_DAYS` | `14` | Default loan length when callers don't pass one. |
+| `EVILFLOWERS_READIUM_MAX_RENEW_DAYS` | `14` | Maximum renewal extension from now (IP-003 §3e). |
+| `EVILFLOWERS_READIUM_RENEW_EMBARGO_DAYS` | `30` | How long after creation a license cannot yet be renewed. |
+| `EVILFLOWERS_READIUM_MAX_RENEWALS` | unset (uncapped) | Optional integer cap on per-license renewals (IP-009 Phase 5). |
+| `EVILFLOWERS_READIUM_OVERSHARE_THRESHOLD` | `5` | Device-count threshold for `check_overshared_licenses` (IP-003 Phase 2). |
+| `EVILFLOWERS_READIUM_RESERVATION_CLAIM_HOURS` | `48` | Claim window after a reservation flips to `available`. |
+| `EVILFLOWERS_READIUM_MAX_RESERVATIONS_PER_USER` | `5` | Per-user cap on non-terminal reservations. |
+| `EVILFLOWERS_READIUM_EXPIRY_REMINDER_DAYS` | `3` | How many days ahead of expiry the `notify_expiring_licenses` job fires. |
+| `EVILFLOWERS_CAPABILITY_TOKEN_LCPL_TTL_SECONDS` | `60` | TTL for single-use `.lcpl` download tokens (IP-009 Phase 4). |
+| `EVILFLOWERS_CAPABILITY_TOKEN_LCPL_FEED_TTL_SECONDS` | `1800` | TTL for the multi-use `.lcpl` tokens embedded in OPDS feeds. |
+
+## OPDS 2.0
+
+| Setting | Default | Description |
+|---|---|---|
+| `EVILFLOWERS_OPDS2_PAGE_SIZE` | `50` | Default publication count per OPDS 2.0 page. |
+| `EVILFLOWERS_OPDS2_MAX_PAGE_SIZE` | `100` | Hard maximum for `per_page`. |
+
+## Search service (IP-008 Phase 6)
+
+| Env | Default | Description |
+|---|---|---|
+| `SEARCH_SERVICE_URL` | empty (disabled) | Base URL of the external search service used for `?mode=keyword|semantic`. |
+| `SEARCH_SERVICE_TIMEOUT_SECONDS` | `10` | HTTP timeout for the search backend. |
+
+## Notifications (IP-002)
+
+| Setting | Env | Default | Description |
+|---|---|---|---|
+| `EVILFLOWERS_NOTIFICATIONS_ENABLED` | ✔ | `false` | Master switch for the notification dispatcher; signals stay silent when off. |
+| `EVILFLOWERS_NOTIFICATION_FROM_EMAIL` | ✔ | falls back to `EVILFLOWERS_CONTACT_EMAIL` | `From:` address used by `NotificationService`. |
+| `EVILFLOWERS_NOTIFICATION_SCOPED_TOKEN_TTL_HOURS` | ✔ | `72` | TTL for download tokens embedded in notification CTAs. |
+
+## Cache TTLs
+
+Application-level cache lifetimes (Redis keys prefixed with `evilflowers:`). Values are in minutes.
+
+| Env | Default | Description |
+|---|---|---|
+| `EVILFLOWERS_CACHE_HASHES` | `10080` (7 days) | TTL for password-hash lookups. |
+| `EVILFLOWERS_CACHE_API_KEYS` | `0` (disabled) | TTL for the API-key resolver — `0` disables caching. |
+| `EVILFLOWERS_CACHE_CLIENT_IMAGES` | `1440` (1 day) | `Cache-Control: max-age` returned with cover/thumbnail images. |
+
+## Backups
+
+`EVILFLOWERS_BACKUP_DESTINATION` and `EVILFLOWERS_BACKUP_SCHEDULE` together register the daily backup Celery beat job — both must be set.
+
+| Env | Description |
+|---|---|
+| `EVILFLOWERS_BACKUP_PGDUMP_BIN` | Path to the `pg_dump` binary (default: `pg_dump`). |
+| `EVILFLOWERS_BACKUP_SCHEDULE` | Cron expression (`m h dom mon dow`) controlling the backup beat job. |
+| `EVILFLOWERS_BACKUP_DESTINATION` | Backup target — local path or `s3://bucket/prefix`. |
+| `EVILFLOWERS_BACKUP_S3_HOST` | S3 endpoint for the destination strategy. |
+| `EVILFLOWERS_BACKUP_S3_ACCESS_KEY` | Access key for the backup bucket. |
+| `EVILFLOWERS_BACKUP_S3_SECRET_KEY` | Secret key for the backup bucket. |
+| `EVILFLOWERS_BACKUP_S3_SECURE` | `1` (default) for HTTPS, `0` to disable TLS. |
+
+## Dataverse integration
+
+Used by `apps.dataverse.*`. All values are consumed via `django.conf.settings`. The legacy `os.getenv()` names are kept only for backwards compatibility — application code uses the `EVILFLOWERS_*` constants.
+
+| Env | Default | Description |
+|---|---|---|
+| `DATAVERSE_API_TOKEN` | — | API token used when calling the upstream Dataverse instance. |
+| `DATAVERSE_WORKFLOW_SECRET` | — | Shared secret for the prepublish workflow webhook. |
+| `DV_BASE_INTERNAL` | `http://dataverse:8080` | Internal Dataverse URL (server-to-server). |
+| `DV_PUBLIC_BASE` | falls back to `DV_BASE_INTERNAL` | Public Dataverse URL embedded in user-facing links. |
+| `DV_WORKFLOW_RESUME_BASE` | empty (use Dataverse base) | Workflow-resume base URL override. |
+| `EVILFLOWERS_DATAVERSE_CATALOG_MAP` | empty | JSON map of Dataverse identifier → catalog `url_name`. |
+| `EVILFLOWERS_DATAVERSE_GLOBAL_ID_PREFIXES` | empty | JSON list of accepted persistent-id prefixes. |
+| `DATAVERSE_CATALOG_URL_NAME` | empty | Deployment-wide fallback catalog. |
+| `EVILFLOWERS_DATAVERSE_SYNC_DELETE_REMOVED` | `false` | When truthy, delete acquisitions removed from Dataverse during sync. |
+| `DATAVERSE_RESUME_WORKFLOW` | `false` | Gate the workflow-resume Celery task. |
+| `DATAVERSE_RESUME_WORKFLOW_ATTEMPTS` | `10` | Retry budget for workflow resume. |
+| `DATAVERSE_RESUME_WORKFLOW_INITIAL_DELAY` | `1.0` | Initial backoff (seconds) for workflow resume. |
+| `DATAVERSE_AUTO_WHITELIST_WORKFLOW_RESUME` | `false` | Auto-add the resume callback to the workflow whitelist on first use. |
+
+## Observability
+
+| Env | Description |
+|---|---|
+| `LOGFIRE_TOKEN` | Enables Logfire (Pydantic) instrumentation when set. |
+| `LOGFIRE_SERVICE_NAME` | Defaults to `evilflowers-catalog`. |
+| `LOGFIRE_ENVIRONMENT` | Defaults to `development`. |
+| `ELASTIC_APM_SERVICE_NAME` | Enables Elastic APM Django integration when set. |
+| `ELASTIC_APM_SECRET_TOKEN` | Elastic APM credentials. |
+| `ELASTIC_APM_SERVER_URL` | Elastic APM server. |
+
+---
 
 # Redis keys
 
-- `evilflowers:refresh_token:<refresh_token>`: Refresh token with expiration (check [Security - Authentication](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki/Security#authentication))
+All keys are prefixed with `evilflowers:` (the `CACHES.default.KEY_PREFIX`).
+
+| Key pattern | Purpose |
+|---|---|
+| `evilflowers:refresh_token:{token}` | Refresh-token revocation tracking. See [Security — Authentication](Security.md#authentication). |
+| `evilflowers:api_key:{token}` | Cached API key lookups (TTL: `EVILFLOWERS_CACHE_API_KEYS`). |
+| `evilflowers:password_hash:{username}` | Cached password-hash lookups (TTL: `EVILFLOWERS_CACHE_HASHES`). |
+
+---
 
 # Permissions
 
-- `core.add_user`: create new user
-- `core.view_user`: list other users than self
-- `core.change_user`: edit other users than self
-- `core.delete_user`: delete other users
-- `core.add_catalog`: create new catalog
-- `core.add_apikey`: create API key (long-live access token without expiration)
+The standard Django permissions are used. The most commonly referenced ones:
+
+| Permission | Effect |
+|---|---|
+| `core.add_user` | Create new users. |
+| `core.view_user` | List users other than self. |
+| `core.change_user` | Edit users other than self. |
+| `core.delete_user` | Delete users. |
+| `core.add_catalog` | Create new catalogs. |
+| `core.add_apikey` | Create long-lived API keys. |
+| `core.change_entry` | Edit any entry (catalog managers and superusers). |
+
+Catalog-scoped access is controlled by `UserCatalog.level` (`read` / `write` / `manage`) — see [Security — Authorization model](Security.md#authorization-model).

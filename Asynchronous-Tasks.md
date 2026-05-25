@@ -1,49 +1,151 @@
-# Overview
+# Asynchronous Tasks
 
-EvilFlowers Catalog utilizes a distributed task queue system based on Celery to manage and execute resource-intensive tasks asynchronously. This architecture allows the catalog to handle large datasets and files efficiently without blocking the main application, ensuring a smooth user experience.
+EvilFlowers Catalog uses **Celery** for asynchronous work — anything from PDF OCR to LCP encryption to nightly backups. Two execution surfaces sit on top of Celery:
 
-## Architecture
+- **Direct Celery tasks** registered via `@shared_task` and dispatched with `.delay()` / `signature(...).apply_async()`.
+- **The events app** (`apps.events`), an abstraction that lets a single application-level event be routed to either Celery or Kafka via pluggable executors.
 
-The system is designed to offload heavy processing tasks to dedicated Celery workers, which can be deployed across multiple environments. These workers listen to a queue, execute tasks, and return the results asynchronously. This setup supports scalability, reliability, and separation of concerns, allowing different types of tasks to be managed independently.
+The broker for both surfaces defaults to the same Redis instance the cache uses (see [Settings — Redis & Celery](Settings-&-Enumerations.md#redis--celery)).
 
-- **Celery Workers**: Each worker is responsible for executing specific tasks. Some workers may be complex, requiring specialized dependencies like Go servers or Tesseract OCR, and are therefore separated into individual projects and Docker containers.
-- **Task Queues**: Tasks are pushed to the queue by the main application and processed by the workers asynchronously.
-- **Task Signatures**: Celery's signature feature allows tasks to be called with specific arguments and options, enabling flexible task execution.
+---
 
-# Available Workers and Tasks
+## Worker Topology
 
-Here is a list of currently available tasks and their respective workers:
+```mermaid
+graph LR
+    subgraph "EvilFlowers Catalog (Django)"
+        Web[Web Process]
+        Beat[Celery Beat]
+        Worker[Default Celery Worker]
+    end
 
-| Task Name                             | Worker Project             | Description                                           |
-|---------------------------------------|----------------------------|-------------------------------------------------------|
-| `evilflowers_ocr_worker.ocr`          | `evilflowers-ocr-worker`    | Performs OCR on PDF files to make them searchable.    |
-| `evilflowers_data_extractor.extract`  | `evilflowers-data-worker`   | Extracts metadata and content from various file types.|
+    subgraph "Specialized Workers"
+        OCR[evilflowers-ocr-worker]
+        ENC[evilflowers-lcpencrypt-worker]
+        DEX[evilflowers-data-worker]
+    end
 
-# Usage and Task Signatures
+    Redis[(Redis Broker)]
+    Kafka[(Kafka — optional)]
 
-To execute tasks in the EvilFlowers Catalog, you can use Celery's signature feature to create task signatures and apply them asynchronously. Each task is identified by its full module path and can be called with the necessary arguments.
+    Web -->|.delay / signature| Redis
+    Beat -->|cron| Redis
+    Redis --> Worker
+    Redis -->|queue: evilflowers_ocr_worker| OCR
+    Redis -->|queue: evilflowers_lcpencrypt_worker| ENC
+    Redis --> DEX
+    Web -->|KafkaEventExecutionService| Kafka
+```
+
+The Django process **does not run workers**. Spin them up with the standard Celery commands:
+
+```bash
+# Default worker — picks up everything not pinned to a dedicated queue
+celery -A evil_flowers_catalog worker -l info
+
+# Celery beat — drives the recurring schedules
+celery -A evil_flowers_catalog beat -l info
+```
+
+Specialized workers (`evilflowers-lcpencrypt-worker`, `evilflowers-ocr-worker`, `evilflowers-data-worker`) live in their own repositories and ship as separate container images. The main project routes tasks to them by **queue name** — see `CELERY_TASK_ROUTES` in `settings/base.py`.
+
+| Task prefix | Queue | Worker project |
+|---|---|---|
+| `evilflowers_ocr_worker.*` | `evilflowers_ocr_worker` | `evilflowers-ocr-worker` |
+| `evilflowers_lcpencrypt_worker.*` | `evilflowers_lcpencrypt_worker` | `evilflowers-lcpencrypt-worker` |
+| `evilflowers_data_extractor.*` | (default) | `evilflowers-data-worker` |
+| Everything else | (default) | In-process default worker |
+
+---
+
+## In-process tasks (`@shared_task`)
+
+These tasks live in this repository and run on the **default** worker. They are autodiscovered through `apps/<app>/tasks.py`.
+
+| Task | Trigger | Description |
+|---|---|---|
+| `apps.tasks.tasks.backup` | Beat (when `EVILFLOWERS_BACKUP_SCHEDULE` is set) | Invokes the `backup` management command (PostgreSQL dump + per-catalog archives to the backup destination). |
+| `apps.notifications.tasks.send_notification` | Dispatched by `apps.readium.signals` and friends | Renders an MJML template and sends an email. Gated by `EVILFLOWERS_NOTIFICATIONS_ENABLED`. |
+| `apps.readium.tasks.sweep_unclaimed_reservations` | Beat — every minute | Expires `available` reservations past `claim_deadline` and promotes the next user in the queue. |
+| `apps.readium.tasks.notify_expiring_licenses` | Beat — daily at 06:00 UTC | Sends `license_expiring_soon` for active licenses expiring within `EVILFLOWERS_READIUM_EXPIRY_REMINDER_DAYS`. Deduped against `NotificationLog`. |
+| `apps.readium.tasks.expire_lapsed_licenses` | Beat — every 5 minutes | Transitions naturally-expired licenses (`ready` / `active` with `expires_at < now`) into the terminal `expired` state. |
+| `apps.dataverse.tasks.resume_workflow` | Dispatched after a Dataverse prepublish webhook | Calls the Dataverse workflow-resume endpoint with backoff (controlled by `DATAVERSE_RESUME_WORKFLOW*`). |
+
+The full beat schedule is built in `evil_flowers_catalog/celery.py`. The backup job only gets registered when both `EVILFLOWERS_BACKUP_DESTINATION` and `EVILFLOWERS_BACKUP_SCHEDULE` are set.
+
+---
+
+## External worker tasks
+
+These are owned by separate repositories. Dispatch them with `celery.signature` and the full module path:
+
+| Task name | Worker | Description |
+|---|---|---|
+| `evilflowers_ocr_worker.ocr` | `evilflowers-ocr-worker` | Runs Tesseract OCR over a PDF and writes the OCR'd output back to storage. |
+| `evilflowers_lcpencrypt_worker.encrypt` | `evilflowers-lcpencrypt-worker` | Calls the Go `lcpencrypt` binary to encrypt a publication with AES-256 and register it with the LCP Server. See [Readium LCP Integration — Workflow 1](Readium-LCP-Integration.md#workflow-1-content-encryption-one-time-per-publication). |
+| `evilflowers_data_extractor.extract` | `evilflowers-data-worker` | Extracts metadata, BibTeX, and full-text content from uploaded acquisitions. |
+
+Example dispatch:
 
 ```python
 from celery import signature
 
-# Define the task signature with the necessary arguments
-ocr_task = signature("evilflowers_ocr_worker.ocr", args=["/path/to/source.pdf", "/path/to/destination.pdf", "eng"])
-
-# Apply the task asynchronously
-result = ocr_task.apply_async()
-
-# Optionally, you can check the result or wait for completion
-print(result.get())
+sig = signature(
+    "evilflowers_ocr_worker.ocr",
+    args=["/path/to/source.pdf", "/path/to/destination.pdf", "eng"],
+)
+result = sig.apply_async()
 ```
 
-## Worker Projects and Docker Containers
+The router automatically sends the call to the correct queue because of the `evilflowers_ocr_worker.*` rule in `CELERY_TASK_ROUTES`.
 
-Some tasks require complex dependencies that are not feasible to bundle with the main EvilFlowers OPDS project. These tasks are implemented in separate projects and deployed in dedicated Docker containers. This separation ensures that each worker has the necessary environment and dependencies to perform its tasks without interfering with the main application or other workers.
+---
 
-## Implementing Tasks in the EvilFlowers OPDS Project
+## Events app (`apps.events`)
 
-Not all tasks require a separate project. Simpler tasks, especially those that do not have heavy dependencies, can be implemented directly within the EvilFlowers OPDS project, typically inside the `apps.worker` app. These tasks can be managed alongside the main application and benefit from a shared environment.
+`apps.events` decouples "something happened in the domain" from "how it's delivered to an asynchronous consumer." Two executors ship today:
 
-# Conclusion
+| Executor | Class |
+|---|---|
+| Celery | `apps.events.services.CeleryEventExecutionService` |
+| Kafka  | `apps.events.services.KafkaEventExecutionService` |
 
-The Celery-based task queue system in EvilFlowers Catalog is designed to efficiently manage asynchronous jobs, ensuring the main application remains responsive while handling large files and datasets in the background. By distributing tasks across specialized workers, the system achieves scalability, flexibility, and maintainability, making it well-suited for processing-intensive operations.
+Configure with:
+
+```ini
+EVILFLOWERS_EVENT_BROKER_EXECUTOR=apps.events.services.CeleryEventExecutionService
+EVILFLOWERS_EVENT_BROKER_TRANSFORMER=apps.events.transformers.DjangoTransformer
+```
+
+For Kafka, additionally set `KAFKA_HOST` / `KAFKA_PORT`. Dispatch is uniform regardless of executor:
+
+```python
+from apps.events.services import get_event_broker
+
+broker = get_event_broker()
+broker.execute("entry.published", entry_instance)
+```
+
+Use the `test_events` management command to smoke-test the configuration.
+
+---
+
+## Task introspection
+
+Celery worker events can be persisted into the `JobProtocol` table for an in-app task log. Run the listener alongside the workers:
+
+```bash
+python manage.py celery_event_handler
+```
+
+See the [Management Commands page](Management-commands.md#celery_event_handler) for details.
+
+---
+
+## Operations checklist
+
+- **Celery worker** running the default queue (`celery -A evil_flowers_catalog worker -l info`).
+- **Celery beat** running (`celery -A evil_flowers_catalog beat -l info`) so the readium sweep, expiring-soon reminder, lapsed-license transition, and (optionally) backup jobs fire on schedule.
+- **Dedicated workers** for `evilflowers_lcpencrypt_worker` and `evilflowers_ocr_worker` queues when LCP / OCR features are enabled.
+- **`celery_event_handler`** running if you want the `JobProtocol` log populated.
+- **Redis** reachable on the URL from `CELERY_BROKER_URL`. Default: `redis://{REDIS_HOST}:{REDIS_PORT}/{REDIS_DATABASE}`.

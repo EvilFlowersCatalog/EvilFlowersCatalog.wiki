@@ -1,39 +1,42 @@
 # Welcome to the EvilFlowers OPDS Catalog Wiki
 
-The EvilFlowers OPDS Catalog is a publication catalog server, developed using Python and compatible with the OPDS 1.2 specification. This project is built with Django, leveraging [django-api-forms](https://github.com/Sibyx/django_api_forms) and [pydantic](https://docs.pydantic.dev/latest/), and is crafted by students from [FIIT STU](https://www.fiit.stuba.sk/). 
+The EvilFlowers OPDS Catalog is a publication catalog server, developed using Python and compatible with the OPDS 1.2 and OPDS 2.0 specifications. The project is built with Django, leveraging [django-api-forms](https://github.com/Sibyx/django_api_forms) and [pydantic](https://docs.pydantic.dev/latest/), and is crafted by students from [FIIT STU](https://www.fiit.stuba.sk/).
 
 ## Features
 
-- **OPDS 2.0**: Full [OPDS 2.0](https://drafts.opds.io/opds-2.0) JSON server with Readium LCP borrowing support - compatible with Thorium Reader and other modern reading apps.
-- **OPDS 1.2**: Access your publications using [OPDS 1.2](https://specs.opds.io/opds-1.2) - suitable for e-book readers.
-- **REST API**: Facilitates easy access and manipulation of catalog data for developers through CRUD operations.
-- **Multiple storage options**: Store your documents on the filesystem path or S3 compatible storage.
-- **Multi-tenant Catalog**: Supports multiple tenants, allowing separate catalogs for different user groups within the same server instance.
-- **Authentication Support**: Offers both LDAP and local user authentication methods, ensuring secure access control.
-- **Custom Feeds**: Users can organize publications into custom feeds, tailoring the catalog to specific needs or themes.
-- **Publications Sharing**: Enables users to share publications with others, facilitating collaboration and distribution.
-- **Annotation Storage**: Integrates with the EvilFlowersViewer project for storing annotations, enhancing the reading experience with personalized notes and highlights.
-- **PDF Slicing & Editing**: Provides tools for slicing and editing PDF documents directly within the catalog, allowing for custom modifications and adjustments.
-- **Asynchronous Task Processing with Celery**: EvilFlowers Catalog leverages a robust Celery-based distributed task system to efficiently handle resource-intensive and time-consuming jobs. This includes tasks like OCR processing, data extraction, and Readium package compression. By offloading these tasks to a scalable worker environment, the catalog ensures smooth and responsive user interactions while processing large datasets and files in the background.
-
+- **OPDS 2.0**: Full [OPDS 2.0](https://drafts.opds.io/opds-2.0) JSON server with Readium LCP borrowing support — compatible with Thorium Reader and other modern reading apps.
+- **OPDS 1.2**: Browse publications using the classic [OPDS 1.2](https://specs.opds.io/opds-1.2) feed format — suitable for e-book readers.
+- **Readium LCP**: End-to-end DRM lending pipeline (encrypt → license → borrow → reserve → renew → return) with a reservation queue, oversharing detection, capability tokens, and full LSD proxying.
+- **REST API**: Comprehensive CRUD endpoints with an auto-generated [OpenAPI spec](https://elvira.digital/EvilFlowersCatalog/).
+- **Multiple storage backends**: Local filesystem or any S3-compatible object store.
+- **Multi-tenant catalogs**: One server instance can host many catalogs with per-catalog ACLs (`read` / `write` / `manage`).
+- **Authentication**: Local users, LDAP, JWT access/refresh tokens, and long-lived API keys.
+- **Custom feeds**: Organize entries into themed feeds (acquisition or navigation kinds).
+- **Annotation storage**: Companion to the EvilFlowers Viewer for notes and highlights.
+- **PDF slicing & editing**: Per-acquisition modifiers (e.g. `apps.core.modifiers.pdf.PDFModifier`) plug into the download pipeline.
+- **External integrations**: Optional Dataverse synchronization, Kafka-based event broker, and an external search service (keyword + semantic).
+- **Asynchronous tasks**: Celery-backed pipeline with dedicated workers for OCR, LCP encryption, data extraction, and recurring beat jobs (license expiry sweep, reservation queue, daily expiring-soon reminders, backups).
+- **Notifications**: MJML email templates dispatched through a notification service gated by `EVILFLOWERS_NOTIFICATIONS_ENABLED`.
+- **Observability**: Optional Sentry, Elastic APM, and Pydantic Logfire integrations.
 
 ## Getting Started
 
-To get started with EvilFlowers OPDS, please follow the setup instructions available in the [README.md](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/blob/master/README.md#installation).
+Follow the setup instructions in the [README.md](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/blob/master/README.md#installation). For Readium LCP deployments, the [Readium LCP Deployment](Readium-LCP-Deployment.md) guide is the canonical starting point.
 
 ## API Reference
 
-- The OpenAPI specification is generated automatically from the source code using python `manage.py openapi command` (check the apps.openapi for more) and are published automatically for the `master` branch here: [https://elvira.digital/EvilFlowersCatalog/](https://elvira.digital/EvilFlowersCatalog/).
-- Endpoint documentation is provided as an [Insomnia collection](https://insomnia.rest/run/?label=Evil%20Flowers%20Catalog%20API&uri=https%3A%2F%2Fgithub.com%2FSibyx%2FEvilFlowersCatalog%2Fblob%2Fmaster%2Fdocs%2FInsomnia_EvilFlowers.json).
+- The OpenAPI specification is generated automatically (`python manage.py openapi`) and published for `master` at [elvira.digital/EvilFlowersCatalog/](https://elvira.digital/EvilFlowersCatalog/).
+- Endpoint examples are available as an [Insomnia collection](https://insomnia.rest/run/?label=Evil%20Flowers%20Catalog%20API&uri=https%3A%2F%2Fgithub.com%2FSibyx%2FEvilFlowersCatalog%2Fblob%2Fmaster%2Fdocs%2FInsomnia_EvilFlowers.json).
 
 ## Collaboration Tools
 
-- **GitHub Issues**: We use GitHub Issues to track bugs, enhancements, and other tasks. Feel free to submit issues for any problems you encounter or improvements you suggest.
-- **GitHub Projects**: Our project management is done through GitHub Projects. This tool helps us organize and prioritize our work, providing transparency on the project's progress.
+- **GitHub Issues**: Bug reports, enhancement proposals, and feature requests.
+- **GitHub Projects**: Roadmap and current sprint tracking.
+- **Implementation Proposals**: All feature work is preceded by an `IP-XXX` proposal under [`docs/proposals/posts/`](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/tree/develop/docs/proposals/posts).
 
 ## Contributing
 
-Contributions are welcome! Check out our [Contributing Guidelines](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/blob/master/CONTRIBUTING.md) for more information on how to get involved.
+Contributions are welcome — see the [Contributing Guidelines](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/blob/master/CONTRIBUTING.md).
 
 ## License
 
@@ -41,17 +44,26 @@ EvilFlowers OPDS is distributed under the [MIT License](https://github.com/EvilF
 
 ## Table of Contents
 
-- [Home](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki)
-- [Asynchronous Tasks](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki/Asynchronous-Tasks)
-- [Entries](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki/Entries)
-- [Security](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki/Security)
-- [Settings & Enumerations](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki/Settings-&-Enumerations)
-- [Storage](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki/Storage)
-- **OPDS & Readium**
-  - [OPDS 2.0 Server](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki/OPDS-2)
-  - [Readium LCP Integration](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki/Readium-LCP-Integration)
-  - [Readium LCP Deployment](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki/Readium-LCP-Deployment)
-  - [Readium LCP Client Integration](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/wiki/Readium-LCP-Client-Integration)
-  - [Thorium Reader Setup Guide](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/blob/develop/docs/readium/thorium-setup-guide.md)
+### Foundations
+
+- [Home](Home.md)
+- [Settings & Enumerations](Settings-&-Enumerations.md)
+- [Security](Security.md)
+- [Storage](Storage.md)
+- [Caching](Caching.md)
+- [Entries](Entries.md)
+- [Management Commands](Management-commands.md)
+- [Asynchronous Tasks](Asynchronous-Tasks.md)
+
+### OPDS & Readium
+
+- [OPDS 2.0 Server](OPDS-2.md)
+- [Readium LCP Integration](Readium-LCP-Integration.md) — architecture, services, encryption pipeline
+- [Readium LCP Deployment](Readium-LCP-Deployment.md) — production deployment & shared-mount setup
+- [Readium LCP Client Integration](Readium-LCP-Client-Integration.md) — frontend integration guide
+- [Thorium Reader Setup Guide](../readium/thorium-setup-guide.md)
+
+### External
+
 - [Contributing](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/blob/master/CONTRIBUTING.md)
 - [License](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/blob/master/LICENSE)

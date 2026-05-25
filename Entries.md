@@ -1,24 +1,39 @@
-# Config
+# Entries
 
-EvilFlowers allows you to tweak certain behaviors related to processing or distributing entries. The current supported values are:
+An `Entry` represents a single publication (book, article, dataset, …) inside a `Catalog`. Each entry has structured metadata, one or more `Acquisition` files, and a free-form `config` blob that toggles per-entry behaviour.
 
-- `evilflowers_ocr_enabled`: If set to `true`, EvilFlowers will attempt OCR magic on input PDFs.
-- `evilflowers_ocr_rewrite`: If set to `true` and `EVILFLOWERS_OCR_ENABLED` is enabled, EvilFlowers will conjure or rewrite the text layer in the PDF.
-- `evilflowers_annotations_create`: Grants users the power to create `Annotation` layers on `Entry`.
-- `evilflowers_viewer_print`: Determines whether the viewer should reveal or conceal the print button.
-- `evilflowers_render_type`: Informs the editor of the render method. Currently supported:
-  - `document`: Acquisition is downloaded in a single swoop.
-  - `page`: Acquisition must be downloaded page by page.
-- `evilflowers_share_enabled`: Unleashes the ability to share user-acquisition types.
-- `evilflowres_metadata_fetch`: If set to `true`, EvilFlowers will endeavor to fetch BibTeX info using IDENTIFIERS, if available.
-- `readium_enabled`: If set to `true`, this Entry will be protected using the Readium DRM.
+## Per-entry config
 
-# Acquisitions
+The `Entry.config` JSON column is validated against the `EntryConfig` `TypedDict` (`apps/core/models/entry.py`) and backfilled by the [`entry_defaults`](Management-commands.md#entry_defaults) management command. Current keys:
 
-## User acquisition modes
+| Key | Default | Description |
+|---|---|---|
+| `evilflowers_ocr_enabled` | `false` | When `true`, EvilFlowers dispatches a Tesseract OCR task on PDF uploads. |
+| `evilflowers_ocr_rewrite` | `false` | When `true` and OCR is enabled, the original PDF's text layer is replaced by the OCR result. |
+| `evilflowers_annotations_create` | `true` | Allows users to create `Annotation` rows on this entry (read by the EvilFlowers Viewer). |
+| `evilflowers_viewer_print` | `true` | Controls whether the EvilFlowers Viewer exposes the print button. |
+| `evilflowers_render_type` | `"document"` | `"document"` — single-shot download; `"page"` — page-by-page rendering. |
+| `evilflowers_share_enabled` | `true` | Allows users to share their `UserAcquisition` instances with other users. |
+| `evilflowers_metadata_fetch` | `false` | When `true`, EvilFlowers attempts to fetch BibTeX metadata from external identifier providers on save. |
+| `evilflowers_ip_block` | `false` | Restrict downloads to `EVILFLOWERS_ALLOWED_IP_RANGES` for this entry. |
+| `readium_enabled` | `false` | Activate the Readium LCP pipeline — uploads will be encrypted and licensable. See [Readium LCP Integration](Readium-LCP-Integration.md). |
+| `readium_amount` | `1` | Maximum number of *active* licenses concurrently held against this entry. Must be ≥ 1. |
 
-EvilFlowers offers a variety of modes for creating user acquisitions, which can be configured using the `EVIL_FLOWERS_USER_ACQUISITION_MODE`. The modes currently supported are:
+Partial updates are supported on `PUT /api/v1/catalogs/{catalog_id}/entries/{entry_id}` — any key omitted from `config` keeps its stored value. See [IP-004](../proposals/posts/ip-004-readium-amount-configurability.md) for the `readium_amount` reduction guard.
 
-- `single`: Users can have only one **UserAcquisition** instance per entry. If a **UserAcquisition** already exists during `POST /v1/user-acquisitions`, the request will return `HTTP 303 See Other`, pointing to the details of the existing **UserAcquisition** instance (`GET /v1/user-acquisitions/:user_acquisition_id`).
-- `multiple`: Users can create as many **UserAcquisition** instances as their hearts desire.
+## Acquisitions
 
+An `Acquisition` is a single file attached to an entry (PDF, EPUB, ZIP, …). A `UserAcquisition` represents one user's access to a specific `Acquisition` — it's what `EVILFLOWERS_ENFORCE_USER_ACQUISITIONS=1` checks before serving downloads.
+
+### User acquisition modes
+
+`EVILFLOWERS_USER_ACQUISITION_MODE` controls whether a single user can hold multiple `UserAcquisition` rows per entry:
+
+- `single` (default): At most one `UserAcquisition` per (user, entry). `POST /api/v1/user-acquisitions` returns `HTTP 303 See Other` (with `Location:` pointing at the existing row) when a record is already present.
+- `multiple`: Any number of `UserAcquisition` rows per (user, entry). Each `POST` creates a fresh row.
+
+The setting is read on every request, so it can be flipped without restarting the server.
+
+### Readium LCP entries
+
+When `readium_enabled` is `true`, downloads go through the LCP license workflow instead of the standard acquisition surface — see [Readium LCP Integration](Readium-LCP-Integration.md) for the full pipeline and [Readium LCP Client Integration](Readium-LCP-Client-Integration.md) for the frontend contract.

@@ -1,6 +1,6 @@
 # Authentication
 
-Server supports [Basic](https://datatracker.ietf.org/doc/html/rfc7617) and [Bearer](https://datatracker.ietf.org/doc/html/rfc6750) HTTP authentication schemes. We strongly advice you to use encrypted (HTTPS) communication.
+The server supports the [Basic](https://datatracker.ietf.org/doc/html/rfc7617) and [Bearer](https://datatracker.ietf.org/doc/html/rfc6750) HTTP authentication schemes. Always run behind TLS in production (`SECURE_SSL_REDIRECT=1`). OPDS 2.0 surfaces the same two flows through an [OPDS Authentication Document](OPDS-2.md#authentication) — Thorium and other LCP-capable readers discover the flows automatically.
 
 ## Basic
 
@@ -98,18 +98,16 @@ There is a m:n relationship between `User` and `Catalog` entities which is descr
 - `write`: user can create and manage it's own `Entry` objects inside the `Catalog`
 - `manage`: user can manage all `Entries` inside the `Catalog`
 
-# Default settings
+# JWT settings
 
-```python
-SECURED_VIEW_JWT_ALGORITHM = 'RS256'
-SECURED_VIEW_JWK = os.getenv('SECURED_VIEW_JWK')
-SECURED_VIEW_JWT_ACCESS_TOKEN_EXPIRATION = timedelta(
-    minutes=int(os.getenv('SECURED_VIEW_JWT_ACCESS_TOKEN_EXPIRATION', 5))
-)
-SECURED_VIEW_JWT_REFRESH_TOKEN_EXPIRATION = timedelta(
-    minutes=int(os.getenv('SECURED_VIEW_JWT_REFRESH_TOKEN_EXPIRATION', 60 * 24))
-)
-```
+JWT issuance is configured through the `SECURED_VIEW_*` family of settings (see [Settings — Authentication](Settings-&-Enumerations.md#authentication)):
+
+| Setting | Default | Notes |
+|---|---|---|
+| `SECURED_VIEW_JWT_ALGORITHM` | `RS256` | Fixed; RS256 + JWK is the only supported configuration. |
+| `SECURED_VIEW_JWK` | — | JSON-encoded JWK (required). |
+| `SECURED_VIEW_JWT_ACCESS_TOKEN_EXPIRATION` | 5 minutes | Access-token lifetime. |
+| `SECURED_VIEW_JWT_REFRESH_TOKEN_EXPIRATION` | 1440 minutes (24 h) | Refresh-token lifetime. Refresh-token `jti` is tracked in Redis (`evilflowers:refresh_token:{jti}`). |
 
 # Authentication sources
 
@@ -153,5 +151,9 @@ Configuration is stored inside of the `auth_sources`.`content` database column. 
 - `SUPERADMIN_GROUP`: if LDAP user is member of this group, the `users.is_superadmin` is set to `true`.
 - `CATALOGS`: dictionary of catalogs (key) with access mode (value) - creates records in `user_catalogs` table.
 
+# LCP passphrase
+
+For Readium-protected entries every user must additionally configure an **LCP passphrase** on their profile (`PUT /api/v1/users/{id}` with `lcp_passphrase` / `lcp_passphrase_hint`). The server stores only the SHA-256 hash (uppercase hex), which is embedded in every `.lcpl` license issued to the user. See [Readium LCP Client Integration — Passphrase setup](Readium-LCP-Client-Integration.md#passphrase-setup) for the end-to-end flow.
+
 ---
-Full HTTP examples are present in the [Insomnia collection](https://insomnia.rest/run/?label=EvilFlowers%20Catalog&uri=https%3A%2F%2Fgithub.com%2FEvilFlowersCatalog%2FEvilFlowersCatalog%2Fblob%2Fmaster%2Fdocs%2FInsomnia_EvilFlowers.json)
+Full HTTP examples are available in the [Insomnia collection](https://insomnia.rest/run/?label=EvilFlowers%20Catalog&uri=https%3A%2F%2Fgithub.com%2FEvilFlowersCatalog%2FEvilFlowersCatalog%2Fblob%2Fmaster%2Fdocs%2FInsomnia_EvilFlowers.json) and the auto-generated [OpenAPI specification](https://elvira.digital/EvilFlowersCatalog/).
