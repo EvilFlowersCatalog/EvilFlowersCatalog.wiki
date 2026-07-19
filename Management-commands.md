@@ -195,7 +195,7 @@ Goes through the service layer, so reservation promotion happens automatically a
 
 ## generate_lcp_certification_bundle
 
-Produces the six EDRLab certification artifacts (`buy_ready.lcpl`, `buy_cancelled.lcpl`, `buy_revoked.lcpl`, `loan_ready.lcpl`, `loan_expired.lcpl`, `protected.lcpdf`) plus a README. Every state transition is driven through the real service layer — no DB shortcuts.
+Produces the five EDRLab certification artifacts (`buy_ready.lcpl`, `buy_cancelled.lcpl`, `buy_revoked.lcpl`, `loan_ready.lcpl`, `loan_expired.lcpl`) plus a README. Every state transition is driven through the real service layer — no DB shortcuts.
 
 ```bash
 python manage.py generate_lcp_certification_bundle \

@@ -1011,7 +1011,7 @@ CREATE INDEX reservations_status_claim_deadline_idx
 |---------|---------|
 | `encrypt_readium_content [--catalog UUID] [--entry UUID] [--dry-run] [--force]` | Backfill `EncryptedContent` for readium-enabled entries that don't have one yet. Re-encryption uses `--force`. |
 | `check_overshared_licenses [--threshold N] [--revoke [--no-dry-run]]` | List licenses whose `device_count >= threshold` (default: `EVILFLOWERS_READIUM_OVERSHARE_THRESHOLD`). Operator workflow: review, then re-run with `--revoke --no-dry-run` to issue Status-Server revocations. Goes through `LicenseService.revoke_license`, so the queue gets promoted automatically. |
-| `generate_lcp_certification_bundle --entry UUID --output-dir PATH [--passphrase ...] [--test-user ...]` | Produce the six EDRLab certification artifacts (`buy_ready.lcpl`, `buy_cancelled.lcpl`, `buy_revoked.lcpl`, `loan_ready.lcpl`, `loan_expired.lcpl`, `protected.lcpdf`) plus a README. Drives every state transition through the real service layer (no DB shortcuts). |
+| `generate_lcp_certification_bundle --entry UUID --output-dir PATH [--passphrase ...] [--test-user ...]` | Produce the five EDRLab certification artifacts (`buy_ready.lcpl`, `buy_cancelled.lcpl`, `buy_revoked.lcpl`, `loan_ready.lcpl`, `loan_expired.lcpl`) plus a README. Drives every state transition through the real service layer (no DB shortcuts). |
 | `check_production_mode` | Post-EDRLab-patch smoke test — verifies the `/etc/evilflowers/lcp-secrets` directory exists with mode `0500`, that `cert.pem` / `key.pem` are mode `0400`, and that the LCP Server reports a v2.x profile. |
 
 ---
