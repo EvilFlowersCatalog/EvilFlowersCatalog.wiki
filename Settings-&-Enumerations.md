@@ -55,7 +55,7 @@ All settings live in `evil_flowers_catalog/settings/base.py` and are read throug
 | `EVILFLOWERS_IDENTIFIERS` | ❌ | `isbn google doi dataverse_pid dataverse_dataset_id` | Recognized external identifier types. |
 | `EVILFLOWERS_MODIFIERS` | ❌ | `{"application/pdf": "apps.core.modifiers.pdf.PDFModifier"}` | MIME → modifier class for per-acquisition transformations (slicing, watermarking, …). |
 | `EVILFLOWERS_CONTACT_EMAIL` | ✔ (`CONTACT_EMAIL`) | `root@localhost` | Administrator contact address surfaced in PDF intro pages and notification footers. |
-| `EVILFLOWERS_BASE_URL` | ✔ | `http://{DJANGO_RUNSERVER_IP}:{DJANGO_RUNSERVER_PORT}` | Public base URL used to build absolute links in notifications and feeds. |
+| `EVILFLOWERS_BASE_URL` | ✔ | falls back to `EVILFLOWERS_READIUM_BASE_URL` | Public base URL used to build absolute links in notification e-mails (claim links, `.lcpl` downloads). Must be the public https origin; `readium.W001` warns at startup when it is loopback while notifications are enabled. |
 | `EVILFLOWERS_ALLOWED_IP_RANGES` | ✔ | unset (disabled) | Comma-separated CIDRs that may download acquisitions. Empty disables IP gating. |
 
 ## Acquisitions
@@ -100,6 +100,8 @@ See [Readium LCP Integration](Readium-LCP-Integration.md) and [Readium LCP Deplo
 | `EVILFLOWERS_READIUM_BASE_URL` | `http://{DJANGO_RUNSERVER_IP}:{DJANGO_RUNSERVER_PORT}` | Public base used inside LCP license link rewrites. |
 | `EVILFLOWERS_READIUM_PROVIDER_URL` | falls back to `EVILFLOWERS_READIUM_BASE_URL` | Provider URL embedded in `provider` field of every LCP license. |
 | `EVILFLOWERS_READIUM_DEFAULT_BORROW_DURATION_DAYS` | `14` | Default loan length when callers don't pass one. |
+| `EVILFLOWERS_READIUM_PRINT_LIMIT_PAGES` | ✔ | `10` | LCP `rights.print` (pages) written into new licenses; per-entry override `readium_print_limit` in the entry config. |
+| `EVILFLOWERS_READIUM_COPY_LIMIT_CHARS` | ✔ | `2048` | LCP `rights.copy` (characters) written into new licenses; per-entry override `readium_copy_limit`. |
 | `EVILFLOWERS_READIUM_MAX_RENEW_DAYS` | `14` | Maximum renewal extension from now (IP-003 §3e). |
 | `EVILFLOWERS_READIUM_RENEW_EMBARGO_DAYS` | `30` | How long after creation a license cannot yet be renewed. |
 | `EVILFLOWERS_READIUM_MAX_RENEWALS` | unset (uncapped) | Optional integer cap on per-license renewals (IP-009 Phase 5). |
@@ -131,6 +133,7 @@ See [Readium LCP Integration](Readium-LCP-Integration.md) and [Readium LCP Deplo
 | `EVILFLOWERS_NOTIFICATIONS_ENABLED` | ✔ | `false` | Master switch for the notification dispatcher; signals stay silent when off. |
 | `EVILFLOWERS_NOTIFICATION_FROM_EMAIL` | ✔ | falls back to `EVILFLOWERS_CONTACT_EMAIL` | `From:` address used by `NotificationService`. |
 | `EVILFLOWERS_NOTIFICATION_SCOPED_TOKEN_TTL_HOURS` | ✔ | `72` | TTL for download tokens embedded in notification CTAs. |
+| `EVILFLOWERS_NOTIFICATION_LIBRARY_NAME` | ✔ | `Evil Flowers Catalog` | Library name shown in the e-mail header and footer (STU: `Digitálna knižnica Elvíra / Digital Library Elvira`). |
 
 ## Cache TTLs
 
