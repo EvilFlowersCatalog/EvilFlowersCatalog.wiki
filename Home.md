@@ -54,6 +54,7 @@ EvilFlowers OPDS is distributed under the [MIT License](https://github.com/EvilF
 - [Entries](Entries.md)
 - [Management Commands](Management-commands.md)
 - [Asynchronous Tasks](Asynchronous-Tasks.md)
+- [Model Context Protocol](Model-Context-Protocol.md) — the MCP server for LLM agents
 
 ### OPDS & Readium
 
