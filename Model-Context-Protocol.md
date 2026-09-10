@@ -3,7 +3,7 @@
 The catalog speaks the [Model Context Protocol](https://modelcontextprotocol.io) at
 `POST /mcp/v1`, so an LLM agent — Claude, an IDE assistant, a custom client — can search the
 library, read publication metadata, inspect the signed-in user's shelf and loans, and curate
-feeds and categories, without anyone writing integration code against the REST API.
+the collection itself, without anyone writing integration code against the REST API.
 
 Introduced by [IP-014](../proposals/posts/ip-014-model-context-protocol-server.md).
 Implementation lives in `apps/mcp/`.
@@ -15,9 +15,9 @@ Implementation lives in `apps/mcp/`.
 | Endpoint | `POST /mcp/v1` |
 | Transport | Streamable HTTP, JSON responses only (no SSE, no sessions) |
 | Protocol revisions | `2025-06-18`, `2025-03-26`, `2024-11-05` |
-| Authentication | `Authorization: Bearer <api key>`; anonymous allowed by default |
+| Authentication | `Authorization: Bearer <api key>` or `Basic <username:password>`; anonymous allowed by default |
 | Surfaces | tools, resources, resource templates, prompts, completions |
-| Tools | 17 (11 read, 6 management) |
+| Tools | 25 (12 read, 13 management) |
 | Dependencies | None beyond what the catalog already installs |
 
 ## Connecting a client
@@ -46,6 +46,27 @@ Clients with native Streamable HTTP support point straight at the URL. For those
 Mint the API key the usual way — `POST /api/v1/api_keys` — and treat it like any other
 credential. See [Security](Security.md).
 
+For a client that only knows how to attach a username and a password, HTTP Basic works too:
+
+```json
+{
+  "mcpServers": {
+    "elvira": {
+      "command": "npx",
+      "args": [
+        "-y", "mcp-remote",
+        "https://elvira.stuba.sk/mcp/v1",
+        "--header", "Authorization: Basic ${ELVIRA_BASIC}"
+      ],
+      "env": { "ELVIRA_BASIC": "<base64 of username:password>" }
+    }
+  }
+}
+```
+
+Prefer the API key where the client supports it — see [What the endpoint
+accepts](#what-the-endpoint-accepts) for why.
+
 ### Verifying by hand
 
 ```bash
@@ -72,17 +93,38 @@ curl -sS https://elvira.stuba.sk/mcp/v1 \
 ### What the endpoint accepts
 
 An MCP client presents the same credential a REST client does — the endpoint extends the
-project's `SecuredView` — with three deliberate restrictions layered on top.
+project's `SecuredView`.
+
+| Scheme | Credential | Notes |
+|---|---|---|
+| `Bearer` | API key JWT | **Prefer this.** Revocable on its own, scoped to one credential, carries no password. Mint with `POST /api/v1/api_keys`. |
+| `Basic` | `username:password`, base64 | Resolved through the configured `AuthSource` chain — the local database or LDAP, exactly as the REST API and OPDS feeds do. |
+
+Both are enabled by default (`EVILFLOWERS_MCP_AUTHENTICATION_SCHEMAS=Bearer,Basic`). Basic is
+there because many MCP clients can only attach a username and a password, and because a
+librarian curating the catalog through an agent should not have to mint an API key first — but
+it costs something real: with an LDAP-backed user it puts the directory password in an agent's
+config file, and it cannot be revoked without changing that password. A deployment that would
+rather agents never hold a reusable password sets:
+
+```bash
+EVILFLOWERS_MCP_AUTHENTICATION_SCHEMAS=Bearer
+```
+
+Two further restrictions apply to both schemes:
 
 | | |
 |---|---|
-| **Bearer only** | `EVILFLOWERS_MCP_AUTHENTICATION_SCHEMAS` defaults to `Bearer`. Basic is excluded because it would put a reusable password — an LDAP directory password, for LDAP-backed users — in an agent's config file. An API key is independently revocable. |
-| **No tokens in the URL** | `SecuredView` honours `?access_token=`; this endpoint refuses it with `400`. URLs reach access logs, proxy logs and history, and no MCP client needs one. The parent behaviour is untouched for REST and OPDS, which depend on it for notification links. |
+| **No credentials in the URL** | `SecuredView` honours `?access_token=`; this endpoint refuses it with `400`. URLs reach access logs, proxy logs and history, and no MCP client needs one. The parent behaviour is untouched for REST and OPDS, which depend on it for notification links. |
 | **Anonymous is optional** | No `Authorization` header is a valid session limited to public catalogs — that is what makes an open OPDS catalog useful to an agent before anyone provisions a credential. Set `EVILFLOWERS_MCP_REQUIRE_AUTHENTICATION=1` to refuse it, in which case even `initialize` returns `401`. |
+
+Refusal messages name only the schemes the deployment actually accepts, so an agent is never
+told to retry with a credential this endpoint will never take.
 
 ### Discovery (RFC 9728)
 
-A `401` carries `WWW-Authenticate: Bearer realm="…", resource_metadata="…"`, pointing at an
+A `401` carries one challenge per accepted scheme, Bearer first —
+`WWW-Authenticate: Bearer realm="…", resource_metadata="…", Basic realm="…"` — pointing at an
 OAuth 2.0 Protected Resource Metadata document served at:
 
 ```
@@ -90,11 +132,13 @@ OAuth 2.0 Protected Resource Metadata document served at:
 /.well-known/oauth-protected-resource
 ```
 
-It declares the resource identifier, that bearer tokens go in the header, and which access
-levels the deployment offers. It deliberately does **not** advertise an `authorization_servers`
-list: this catalog issues its own API keys and runs no OAuth authorization server, and pointing
-at one that does not exist would send clients into a discovery flow that cannot complete. A
-client that requires full OAuth 2.1 will therefore not connect — see IP-014 Q3.
+It declares the resource identifier, that bearer tokens go in the header, which access levels
+the deployment offers, and — in a non-standard `authentication_schemes_supported` member, since
+RFC 9728 describes bearer tokens only — every scheme the endpoint accepts. It deliberately does
+**not** advertise an `authorization_servers` list: this catalog issues its own API keys and runs
+no OAuth authorization server, and pointing at one that does not exist would send clients into a
+discovery flow that cannot complete. A client that requires full OAuth 2.1 will therefore not
+connect — see IP-014 Q3.
 
 ### Who can see what
 
@@ -153,10 +197,15 @@ DOI, …), table of contents, citation, cover URL, downloadable files, availabil
 
 ### Vocabulary and structure
 
-**`list_catalogs`**, **`list_authors`**, **`list_categories`**, **`get_category`**,
-**`list_feeds`**, **`get_feed`** — resolve a name, subject or collection to an id before
-filtering. `list_feeds` accepts `parent_id: "null"` for top-level feeds, so an agent can walk
-the navigation tree.
+**`list_catalogs`**, **`get_catalog`**, **`list_authors`**, **`list_categories`**,
+**`get_category`**, **`list_feeds`**, **`get_feed`** — resolve a name, subject or collection to
+an id before filtering. `list_feeds` accepts `parent_id: "null"` for top-level feeds, so an
+agent can walk the navigation tree.
+
+`list_catalogs` tags every result with an `access` level (`read` / `write` / `manage`) and takes
+`manageable_only`, so an agent planning curation work learns its limits in one call instead of
+discovering them through refusals. `get_catalog` adds the counts — entries, feeds, categories —
+that tell a human what a destructive call would actually affect.
 
 ### The caller's own library
 
@@ -169,21 +218,58 @@ live loans (`ready`, `active`); pass `states` for history. Requires authenticati
 
 ### Management
 
-All six require an authenticated session with `manage` access on the catalog, and are
-unmounted entirely when `EVILFLOWERS_MCP_ALLOW_WRITE=0`.
+All thirteen require an authenticated session with `manage` access on the catalog in question,
+and are unmounted entirely when `EVILFLOWERS_MCP_ALLOW_WRITE=0` — not refused, *unadvertised*,
+so a model cannot plan around a capability it was never told about.
+
+**Catalogs**
+
+| Tool | Notes |
+|---|---|
+| `create_catalog` | **Administrators only.** `Catalog.Meta` sets `default_permissions = ()`, so `core.add_catalog` resolves for superusers alone — mirroring `POST /api/v1/catalogs`. A catalog is a tenant boundary; `manage` on an existing one does not confer the right to mint another. The creator is granted `manage` on what they create. |
+| `update_catalog` | Partial: title, `url_name`, `is_public`. Never touches the access list — who may read a catalog stays a portal action. |
+| `delete_catalog` | Destroys every publication, file, feed, category and loan record inside. Requires `confirm_title` echoing the exact current title; the result reports `deleted_entries`. |
+
+**Feeds**
 
 | Tool | Notes |
 |---|---|
 | `create_feed` | `catalog_id`, `title`, `url_name`, `kind`, `content` required; optional `per_page`, `entry_ids`, `parent_ids`. A `navigation` feed groups other feeds and may not hold entries; an `acquisition` feed holds publications. |
 | `update_feed` | Partial: only the arguments you pass change. Passing `entry_ids` or `parent_ids` **replaces** that whole set. Moving between catalogs requires `manage` on both. |
+| `add_entries_to_feed` | Incremental: adds without disturbing what is already there. Prefer it over `update_feed`'s `entry_ids` when curating — it cannot silently drop entries somebody else filed. Acquisition feeds only. |
+| `remove_entries_from_feed` | Detaches. The publications themselves survive, with every other feed and category intact. |
 | `delete_feed` | Deletes the feed only; the publications inside survive and child feeds are detached. |
+
+**Categories and classification**
+
+| Tool | Notes |
+|---|---|
 | `create_category` | `catalog_id` and `term` required; optional `label`, `scheme`. `term` is unique per catalog. |
+| `create_categories` | Bulk import of a whole vocabulary (a UDC/MDT selection, a faculty subject list). Terms that already exist are **skipped and still returned with their ids**, so re-running an import after adding a few terms creates only the new ones. `skip_existing: false` makes the first clash fail the call instead. |
 | `update_category` | Partial. Renaming a `term` re-labels every publication filed under it. |
 | `delete_category` | Publications keep existing, they just lose the classification. The result reports `unfiled_entries` — how many were affected. |
+| `classify_entries` | Files a batch of publications under categories. `mode`: `add` (default, keeps existing), `remove` (detaches only what you name), `replace` (discards the rest). Reports per publication whether anything changed, so re-running is safe and reports zero changes. |
 
-Each is annotated so a client can prompt the human before calling: creates carry
-`destructiveHint: false, idempotentHint: false`; updates and deletes carry
+**`classify_entries` does not classify.** There is no model behind it — it records the decision
+the connected agent made from each publication's own metadata. The `classify_collection` prompt
+spells that workflow out.
+
+Each tool is annotated so a client can prompt the human before calling: creates carry
+`destructiveHint: false, idempotentHint: false`; anything that overwrites or removes carries
 `destructiveHint: true`.
+
+**Rules that apply across the write surface**
+
+- **One catalog per write.** Every entry, category and feed named in a single call must belong
+  to the same catalog. Nothing in the schema prevents pairing an entry in catalog A with a
+  category from catalog B, and the write would otherwise succeed and produce a classification no
+  OPDS feed will ever render.
+- **Bulk writes are all-or-nothing.** An id the caller cannot read, or an entry they cannot
+  manage, fails the whole batch rather than half-succeeding. A partial write reports a success
+  the caller cannot verify — and silently dropping unreadable ids would hide a permission
+  boundary the model needs to see.
+- **Bulk writes are bounded** by `EVILFLOWERS_MCP_MAX_BULK_ITEMS` (default 100), which keeps one
+  call cheap and, more usefully, keeps a wrong call small enough to notice.
 
 Three places where these are deliberately **stricter** than the equivalent REST endpoint:
 
@@ -191,8 +277,9 @@ Three places where these are deliberately **stricter** than the equivalent REST 
    `PUT /api/v1/feeds/{id}` checks only the source, so a manager of catalog A can push a feed
    into catalog B they do not manage.
 2. `create_feed` / `update_feed` check both halves of the `(catalog, title)` /
-   `(catalog, url_name)` uniqueness constraint. REST checks `url_name` only, so a duplicate
-   title reaches the database and surfaces as a 500.
+   `(catalog, url_name)` uniqueness constraint, and `create_catalog` / `update_catalog` check
+   `(creator, title)` as well as `url_name`. REST checks `url_name` only in both cases, so a
+   duplicate title reaches the database and surfaces as a 500.
 3. `create_feed` sets `source = relation`. `FeedForm` carries no `source`, so the REST endpoint
    stores an empty string in a `choices` column.
 
@@ -226,10 +313,15 @@ get good answers out of this catalog:
 | `reading_list` | `topic` (required), `audience`, `size` |
 | `availability_report` | `catalog` |
 | `organise_catalog` | `catalog` (required), `goal` |
+| `classify_collection` | `catalog` (required), `scheme`, `scope` |
 | `catalog_overview` | — |
 
-`organise_catalog` explicitly instructs the model to survey, propose, and **wait for approval**
-before calling any write tool.
+`organise_catalog` and `classify_collection` both instruct the model to survey, propose, and
+**wait for approval** before calling any write tool. `classify_collection` encodes the whole
+cataloguing sequence — resolve the catalog, read the existing vocabulary, import the missing
+terms with `create_categories`, then page through `search_entries` filing batches with
+`classify_entries` in `add` mode — and tells the model to leave anything it cannot place
+unclassified and report it, rather than guess.
 
 ## Completions
 
@@ -287,11 +379,12 @@ appears only for DRM-protected titles. Long prose is truncated at
 | Variable | Default | Purpose |
 |---|---|---|
 | `EVILFLOWERS_MCP_ENABLED` | `1` | `0` unmounts the route entirely — a probe gets 404 |
-| `EVILFLOWERS_MCP_ALLOW_WRITE` | `1` | `0` removes the six management tools from `tools/list` |
+| `EVILFLOWERS_MCP_ALLOW_WRITE` | `1` | `0` removes the thirteen management tools from `tools/list` |
 | `EVILFLOWERS_MCP_REQUIRE_AUTHENTICATION` | `0` | `1` refuses anonymous sessions with a 401 challenge |
-| `EVILFLOWERS_MCP_AUTHENTICATION_SCHEMAS` | `Bearer` | Accepted auth schemes |
+| `EVILFLOWERS_MCP_AUTHENTICATION_SCHEMAS` | `Bearer,Basic` | Accepted auth schemes; narrow to `Bearer` to keep passwords out of agent configs |
 | `EVILFLOWERS_MCP_DEFAULT_LIMIT` | `10` | Page size when the caller does not ask |
 | `EVILFLOWERS_MCP_MAX_LIMIT` | `50` | Ceiling; below the REST one, because results cost context |
+| `EVILFLOWERS_MCP_MAX_BULK_ITEMS` | `100` | Records one bulk write may touch |
 | `EVILFLOWERS_MCP_SUMMARY_MAX_CHARS` | `600` | Summary truncation in search hits |
 | `EVILFLOWERS_MCP_CONTENT_MAX_CHARS` | `4000` | Description truncation in `get_entry` |
 | `EVILFLOWERS_MCP_MAX_REQUEST_BYTES` | `1048576` | Ceiling on one JSON-RPC request body |
@@ -322,11 +415,17 @@ appears only for DRM-protected titles. Long prose is truncated at
 python manage.py test apps.mcp
 ```
 
-129 tests: transport and JSON-RPC conformance (`test_transport.py`, which asserts the
+186 tests: transport and JSON-RPC conformance (`test_transport.py`, which asserts the
 negotiation path touches no database at all), tool behaviour and read access control
-(`test_tools.py`), management tools and their refusals (`test_management.py`), authentication
-including scheme restriction and RFC 9728 discovery (`test_authentication.py`), and the
+(`test_tools.py`), feed and category management with their refusals (`test_management.py`),
+catalog management, bulk classification and feed membership (`test_curation.py`),
+authentication over both schemes plus RFC 9728 discovery (`test_authentication.py`), and the
 resource / prompt / completion surfaces (`test_protocol_surfaces.py`).
+
+`test_curation.py` carries two registry-driven sweeps: every `ToolAccess.WRITE` tool must refuse
+an anonymous session, and every one must refuse a mere reader of the catalog. The second keeps a
+fixture of well-formed arguments per tool and asserts it covers the whole write surface — so a
+tool added later without a case fails the sweep rather than quietly escaping it.
 
 ## See also
 
