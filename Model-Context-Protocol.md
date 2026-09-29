@@ -218,7 +218,7 @@ live loans (`ready`, `active`); pass `states` for history. Requires authenticati
 
 ### Management
 
-All thirteen require an authenticated session with `manage` access on the catalog in question,
+All of them require an authenticated session with `manage` access on the catalog in question,
 and are unmounted entirely when `EVILFLOWERS_MCP_ALLOW_WRITE=0` — not refused, *unadvertised*,
 so a model cannot plan around a capability it was never told about.
 
@@ -253,6 +253,31 @@ so a model cannot plan around a capability it was never told about.
 **`classify_entries` does not classify.** There is no model behind it — it records the decision
 the connected agent made from each publication's own metadata. The `classify_collection` prompt
 spells that workflow out.
+
+**Publications and files** (IP-014 Phase 11)
+
+| Tool | Notes |
+|---|---|
+| `create_entry` | `catalog_id`, `title`, `language_code` (ISO 639-1/-2T — `sk`, not MARC `slo`) required; optional `authors` (`[{name, surname}]`), `publisher`, `published_at` (partial dates), `summary`, `identifiers` (`isbn`, `doi`, …), `category_ids`, `feed_ids`, `lcp_enabled` + `lcp_copies`. Validated by `EntryForm` and written by `EntryService`, exactly as REST. The catalog refuses a second entry with the same title, ISBN or DOI — the error names the existing entry's id. |
+| `update_entry` | Partial. `identifiers` merge key by key (`null` removes one); `authors`, `category_ids`, `feed_ids` replace their set. Turning `lcp_enabled` on for an entry that already has a PDF queues encryption immediately; `lcp_copies` cannot drop below the loans currently out. |
+| `create_upload_link` | Returns a signed, **single-use** URL valid for `EVILFLOWERS_MCP_UPLOAD_TTL` (15 min). POST the file there as multipart `content` — no `Authorization` header; the URL is the credential. Refused if the entry already has a file, unless `allow_additional: true`. |
+
+Only the LCP lending keys of `config` are reachable — not OCR, annotations, printing or IP
+blocking — and there is no cover-image or inline-file argument. A file never travels inside
+JSON-RPC:
+
+```bash
+# 1. create_entry  → entry.id          (lcp_enabled: true, lcp_copies: 1 for © titles)
+# 2. create_upload_link {entry_id}     → upload_url
+curl -sS -F 'content=@book.pdf;type=application/pdf' "$UPLOAD_URL"
+# → 201 {"acquisition_id": …, "encryption": {"status": "pending", …}}   (null for open titles)
+# 3. list_encryption_jobs {entry_ids: [...], status: ["registered"]}   — lendable once registered
+```
+
+The upload endpoint re-checks `manage` access when the file arrives, sniffs the first bytes
+(`%PDF` / `PK\x03\x04`), and burns the link only once the upload is accepted, so a mistyped
+command does not cost a new link. The reverse proxy must accept bodies up to
+`EVILFLOWERS_MCP_UPLOAD_MAX_BYTES`.
 
 Each tool is annotated so a client can prompt the human before calling: creates carry
 `destructiveHint: false, idempotentHint: false`; anything that overwrites or removes carries
@@ -379,7 +404,7 @@ appears only for DRM-protected titles. Long prose is truncated at
 | Variable | Default | Purpose |
 |---|---|---|
 | `EVILFLOWERS_MCP_ENABLED` | `1` | `0` unmounts the route entirely — a probe gets 404 |
-| `EVILFLOWERS_MCP_ALLOW_WRITE` | `1` | `0` removes the thirteen management tools from `tools/list` |
+| `EVILFLOWERS_MCP_ALLOW_WRITE` | `1` | `0` removes every management tool from `tools/list` |
 | `EVILFLOWERS_MCP_REQUIRE_AUTHENTICATION` | `0` | `1` refuses anonymous sessions with a 401 challenge |
 | `EVILFLOWERS_MCP_AUTHENTICATION_SCHEMAS` | `Bearer,Basic` | Accepted auth schemes; narrow to `Bearer` to keep passwords out of agent configs |
 | `EVILFLOWERS_MCP_DEFAULT_LIMIT` | `10` | Page size when the caller does not ask |
@@ -388,6 +413,8 @@ appears only for DRM-protected titles. Long prose is truncated at
 | `EVILFLOWERS_MCP_SUMMARY_MAX_CHARS` | `600` | Summary truncation in search hits |
 | `EVILFLOWERS_MCP_CONTENT_MAX_CHARS` | `4000` | Description truncation in `get_entry` |
 | `EVILFLOWERS_MCP_MAX_REQUEST_BYTES` | `1048576` | Ceiling on one JSON-RPC request body |
+| `EVILFLOWERS_MCP_UPLOAD_TTL` | `900` | Seconds an upload link stays valid |
+| `EVILFLOWERS_MCP_UPLOAD_MAX_BYTES` | `209715200` | Largest file one upload link accepts; keep the proxy's body limit at least this high |
 | `EVILFLOWERS_MCP_ALLOWED_ORIGINS` | unset | Comma-separated browser origins (DNS-rebinding guard) |
 
 ## Operating notes
