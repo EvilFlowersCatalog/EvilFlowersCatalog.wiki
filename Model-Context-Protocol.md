@@ -259,7 +259,7 @@ spells that workflow out.
 | Tool | Notes |
 |---|---|
 | `create_entry` | `catalog_id`, `title`, `language_code` (ISO 639-1/-2T — `sk`, not MARC `slo`) required; optional `authors` (`[{name, surname}]`), `publisher`, `published_at` (partial dates), `summary`, `identifiers` (`isbn`, `doi`, …), `category_ids`, `feed_ids`, `lcp_enabled` + `lcp_copies`. Validated by `EntryForm` and written by `EntryService`, exactly as REST. The catalog refuses a second entry with the same title, ISBN or DOI — the error names the existing entry's id. |
-| `update_entry` | Partial. `identifiers` merge key by key (`null` removes one); `authors`, `category_ids`, `feed_ids` replace their set. Turning `lcp_enabled` on for an entry that already has a PDF queues encryption immediately; `lcp_copies` cannot drop below the loans currently out. |
+| `update_entry` | Partial. `identifiers` merge key by key (`null` removes one); `authors`, `category_ids`, `feed_ids` replace their set. Turning `lcp_enabled` on for an entry that already has a PDF queues encryption immediately; `lcp_copies` cannot drop below the loans currently out, and must be passed whenever a call enables LCP. A call with **only** `lcp_enabled` / `lcp_copies` changes those two settings and nothing else — no title, language, metadata, file or relation is rewritten — which is how existing publications are put under DRM. |
 | `create_upload_link` | Returns a signed, **single-use** URL valid for `EVILFLOWERS_MCP_UPLOAD_TTL` (15 min). POST the file there as multipart `content` — no `Authorization` header; the URL is the credential. Refused if the entry already has a file, unless `allow_additional: true`. |
 
 Only the LCP lending keys of `config` are reachable — not OCR, annotations, printing or IP
