@@ -12,7 +12,6 @@ All settings live in `evil_flowers_catalog/settings/base.py` and are read throug
 | `SECURE_SSL_REDIRECT` | ✔ | `0` | Force HTTPS redirects when `1`. |
 | `MEDIA_ROOT` | ✔ | `{BASE_DIR}/media` | Local media directory. |
 | `DJANGO_LOG_LEVEL` | ✔ | `INFO` | Root logger level. |
-| `SENTRY_DSN` | ✔ | — | Optional Sentry DSN; enables the Sentry SDK when set. |
 
 ## Database
 
@@ -200,12 +199,16 @@ Used by `apps.dataverse.*`. All values are consumed via `django.conf.settings`. 
 
 | Env | Description |
 |---|---|
-| `LOGFIRE_TOKEN` | Enables Logfire (Pydantic) instrumentation when set. |
-| `LOGFIRE_SERVICE_NAME` | Defaults to `evilflowers-catalog`. |
-| `LOGFIRE_ENVIRONMENT` | Defaults to `development`. |
-| `ELASTIC_APM_SERVICE_NAME` | Enables Elastic APM Django integration when set. |
-| `ELASTIC_APM_SECRET_TOKEN` | Elastic APM credentials. |
-| `ELASTIC_APM_SERVER_URL` | Elastic APM server. |
+| `EVILFLOWERS_LOG_FORMAT` | `json` (default): one JSON object per line with `level` and `trace_id`; `text` for a terminal. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | OTLP/HTTP collector. Unset: the default gateway (or `HOST_IP`) is probed on port 4318 once per process. |
+| `OTEL_EXPORTER_OTLP_AUTODISCOVER` | `false` disables that probe. |
+| `OTEL_SERVICE_NAME` | Defaults to `evilflowers`. |
+| `OTEL_RESOURCE_ATTRIBUTES` | e.g. `service.namespace=elvira,deployment.environment.name=production`. |
+| `OTEL_TRACES_EXPORTER` / `OTEL_METRICS_EXPORTER` | `otlp` (default), `console`, `none`. |
+| `OTEL_SDK_DISABLED` | `true` turns telemetry off. |
+
+Logfire, Elastic APM and Sentry were removed in IP-019; OpenTelemetry is the only telemetry. See
+[docs/observability.md](../observability.md).
 
 ---
 

@@ -17,7 +17,8 @@ The EvilFlowers OPDS Catalog is a publication catalog server, developed using Py
 - **External integrations**: Optional Dataverse synchronization, Kafka-based event broker, and an external search service (keyword + semantic).
 - **Asynchronous tasks**: Celery-backed pipeline with dedicated workers for OCR, LCP encryption, data extraction, and recurring beat jobs (license expiry sweep, reservation queue, daily expiring-soon reminders, backups).
 - **Notifications**: MJML email templates dispatched through a notification service gated by `EVILFLOWERS_NOTIFICATIONS_ENABLED`.
-- **Observability**: Optional Sentry, Elastic APM, and Pydantic Logfire integrations.
+- **Observability**: OpenTelemetry traces and metrics over OTLP (collector found automatically),
+  JSON logs on stdout (IP-019).
 
 ## Getting Started
 
