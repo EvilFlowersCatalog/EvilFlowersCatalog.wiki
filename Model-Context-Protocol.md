@@ -17,7 +17,7 @@ Implementation lives in `apps/mcp/`.
 | Protocol revisions | `2025-06-18`, `2025-03-26`, `2024-11-05` |
 | Authentication | `Authorization: Bearer <api key>` or `Basic <username:password>`; anonymous allowed by default |
 | Surfaces | tools, resources, resource templates, prompts, completions |
-| Tools | 25 (12 read, 13 management) |
+| Tools | 38 (16 read, 22 write) |
 | Dependencies | None beyond what the catalog already installs |
 
 ## Connecting a client
@@ -97,7 +97,7 @@ project's `SecuredView`.
 
 | Scheme | Credential | Notes |
 |---|---|---|
-| `Bearer` | API key JWT | **Prefer this.** Revocable on its own, scoped to one credential, carries no password. Mint with `POST /api/v1/api_keys`. |
+| `Bearer` | API key JWT | **Prefer this.** Revocable on its own, scoped to one credential, carries no password. Mint with `POST /api/v1/api_keys` or the `create_api_key` tool. |
 | `Basic` | `username:password`, base64 | Resolved through the configured `AuthSource` chain — the local database or LDAP, exactly as the REST API and OPDS feeds do. |
 
 Both are enabled by default (`EVILFLOWERS_MCP_AUTHENTICATION_SCHEMAS=Bearer,Basic`). Basic is
@@ -278,6 +278,26 @@ The upload endpoint re-checks `manage` access when the file arrives, sniffs the 
 (`%PDF` / `PK\x03\x04`), and burns the link only once the upload is accepted, so a mistyped
 command does not cost a new link. The reverse proxy must accept bodies up to
 `EVILFLOWERS_MCP_UPLOAD_MAX_BYTES`.
+
+**Accounts and API keys** (IP-014 Phase 12)
+
+| Tool | Who | Notes |
+|---|---|---|
+| `list_users` / `get_user` | anyone signed in | `core.view_user` sees everyone; anyone else sees only themselves. Another account outside your view is "does not exist", never 403. `get_user` lists catalog grants only for catalogs you can read. |
+| `create_user` | `core.add_user` | Local (database) account, username stored lower-case. **Omit `password`** for an API-key-only service account — the intended way to provision an agent. Only a superuser may create a superuser. |
+| `update_user` | self / `core.change_user` | Partial. Anyone may edit their own name, surname and LCP hint. Role changes: superuser only, never on yourself. Nobody deactivates themselves or sets their own password here (use the portal). Administrator accounts can be changed only by a superuser. |
+| `delete_user` | `core.delete_user` | Cascades keys, shelf, annotations, loans. Requires `confirm_username`. No self-deletion; administrators only by a superuser. Prefer `is_active: false`. |
+| `list_api_keys` | anyone signed in | Own keys (all keys for a superuser). Metadata only — **never a token**. `is_current` marks the key of this session. |
+| `create_api_key` | anyone signed in | Returns `token` **once**. `user_id` (a key for someone else = impersonation) is superuser-only. |
+| `revoke_api_key` | key owner / superuser | Deactivates (keeps the row for auditing); effective on the next request. Idempotent. |
+
+Provisioning an agent end to end, as a superuser:
+
+```text
+create_user    {username: "ingest-bot", name: "Ingest", surname: "Bot"}   → user.id (no password)
+create_api_key {name: "STU import", user_id: <user.id>}                   → token (shown once)
+# grant the account catalog access in the portal, then configure the client with Bearer <token>
+```
 
 Each tool is annotated so a client can prompt the human before calling: creates carry
 `destructiveHint: false, idempotentHint: false`; anything that overwrites or removes carries
