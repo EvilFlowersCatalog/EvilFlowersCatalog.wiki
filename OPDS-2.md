@@ -106,8 +106,9 @@ All OPDS 2.0 endpoints are mounted under `/opds/v2/`.
 | GET | `/opds/v2/{catalog}/navigation` | Catalog | Custom feed navigation |
 | GET | `/opds/v2/{catalog}/feed/{name}` | Catalog | Custom feed content |
 | GET | `/opds/v2/{catalog}/search?query=...` | Catalog | Full-text search |
-| GET | `/opds/v2/{catalog}/shelf` | Bearer | User's active loans |
-| POST | `/opds/v2/{catalog}/publications/{id}/borrow` | Bearer | Borrow a publication |
+| GET | `/opds/v2/{catalog}/shelf` | Bearer | User's active loans and holds |
+| GET | `/opds/v2/{catalog}/publications/{id}/borrow` | Bearer | Borrow (or place a hold); idempotent — what reading apps call |
+| POST | `/opds/v2/{catalog}/publications/{id}/borrow` | Bearer | Borrow a publication (portal; `409` when not possible) |
 | POST | `/opds/v2/{catalog}/publications/{id}/return` | Bearer | Return a loan |
 | POST | `/opds/v2/{catalog}/publications/{id}/renew` | Bearer | Renew a loan |
 
@@ -151,7 +152,11 @@ The root feed includes:
 - **Navigation entries** for each built-in feed (new, popular, shelf) and each custom feed in the catalog
 - **Self link** pointing back to the root feed
 - **Search link** with a URI template (`{?query}`) for full-text search
-- **Auth link** to the Authentication Document (if user is not authenticated)
+- **Start link** to itself
+- **Auth link** (`http://opds-spec.org/auth/document`) to the Authentication Document, always
+- **Shelf link** (`http://opds-spec.org/shelf`) when signed in
+
+Publication feeds carry `metadata.numberOfItems`, `itemsPerPage` and `currentPage`, and `first` / `previous` / `next` / `last` links. An empty feed still has `"publications": []` (a feed needs at least one collection).
 
 ---
 
@@ -167,8 +172,8 @@ Returns a paginated feed of all publications in the catalog, ordered by creation
 
 `GET /opds/v2/{catalog_name}/publications/{entry_id}`
 
-Returns a single publication object with:
-- Full RWPM metadata (title, author, publisher, language, description, subjects, identifiers)
+Returns a single publication object (`Content-Type: application/opds-publication+json`) with:
+- Full RWPM metadata (`@type: http://schema.org/Book`, title, author, publisher, language, description, subjects, `numberOfPages`, and an `identifier` — ISBN URN, DOI URL, or `urn:uuid:{entry_id}` as a fallback)
 - Cover and thumbnail image links
 - Acquisition links with availability information (for readium-enabled entries)
 - Self link
@@ -177,17 +182,30 @@ Returns a single publication object with:
 
 `GET /opds/v2/{catalog_name}/publications/{entry_id}/manifest.json`
 
-Returns a standalone [Readium Web Publication Manifest](https://readium.org/webpub-manifest/) (RWPM). This is what LCP readers use to understand the publication structure. Includes `reading_order` with links to the actual content files.
+Returns a standalone [Readium Web Publication Manifest](https://readium.org/webpub-manifest/) (RWPM). This is what LCP readers use to understand the publication structure. For a non-LCP entry, `readingOrder` links the content files. For an LCP entry it links only the **encrypted** publication (`application/pdf+lcp` / `application/epub+zip`), never the raw file.
 
 ### Acquisition Links
 
-For **readium-enabled publications**, the acquisition link includes the full borrowing metadata:
+For **readium-enabled publications** the links depend on who asks. They are built by the shared `BorrowLinkResolver` (`apps/opds/services/borrow_link.py`), so OPDS 1.2 and 2.0 agree.
+
+**No loan yet:** a borrow link
 
 - **`rel`**: `http://opds-spec.org/acquisition/borrow`
-- **`type`**: `application/vnd.readium.lcp.license.v1.0+json`
-- **`properties.availability`**: `available` or `unavailable` (based on encryption readiness and concurrent license slots)
-- **`properties.copies`**: `total` (max concurrent) and `available` (remaining slots)
-- **`properties.indirectAcquisition`**: The final content type (e.g., `application/epub+zip`)
+- **`type`**: `application/opds-publication+json`. Thorium only follows a borrow link of this type and opens any other type in the web browser.
+- **`properties.indirectAcquisition`**: `application/vnd.readium.lcp.license.v1.0+json` → `application/pdf+lcp` (or `application/epub+zip`)
+- **`properties.availability.state`**:
+    - `available`: a copy is free and the content is registered with the LCP server
+    - `unavailable`: no free copy, or encryption not ready; `until` is the earliest loan end. Thorium labels the button "Place hold".
+    - `reserved`: the user is in the queue; Thorium hides the button
+    - `ready`: the user's reserved copy is waiting; `until` is the claim deadline
+- **`properties.copies`**: `total` (`readium_amount`) and `available`. A promoted, unclaimed reservation holds a copy.
+- **`properties.holds`**: `total` (queued readers) and, for a reserved user, `position`
+
+**The user holds a loan:** a license link and no borrow link
+
+- **`rel`**: `http://opds-spec.org/acquisition`, **`type`**: `application/vnd.readium.lcp.license.v1.0+json`
+- `href` is the `.lcpl` gateway with a feed-scoped capability token
+- `properties.availability`: `available` with `since` / `until` set to the loan period
 
 For **non-readium publications**, standard acquisition or open-access links are generated pointing directly to the content files.
 
@@ -238,7 +256,7 @@ Thorium Reader fills in the `query` parameter from the search box.
 
 `GET /opds/v2/{catalog_name}/shelf`
 
-**Requires authentication.** Returns the authenticated user's active loans (licenses in `READY` or `ACTIVE` state) as a publication feed. Each publication includes a direct link to download the `.lcpl` license file.
+**Requires authentication.** Returns the authenticated user's unexpired loans (licenses in `READY` or `ACTIVE` state) and open holds (`queued` / `available` reservations) as a publication feed. A loan carries the `.lcpl` link with its loan period. A hold carries the borrow link in the `reserved` or `ready` state.
 
 ---
 
@@ -259,9 +277,11 @@ sequenceDiagram
 
     Note over App: User taps Borrow
 
-    App->>OPDS: POST /opds/v2/{catalog}/publications/{id}/borrow
+    App->>OPDS: GET /opds/v2/{catalog}/publications/{id}/borrow
     Note over OPDS: Validates passphrase hash on profile<br/>Creates license via LicenseService<br/>Registers with LCP License Server
-    OPDS-->>App: Publication with .lcpl download link
+    OPDS-->>App: application/opds-publication+json with .lcpl acquisition link
+
+    Note over App: User taps the acquisition (download) button
 
     App->>LCP: GET /readium/v1/licenses/{id}.lcpl
     LCP-->>App: LCP License file
@@ -280,7 +300,23 @@ sequenceDiagram
 
 ### Borrow
 
-`POST /opds/v2/{catalog_name}/publications/{entry_id}/borrow`
+`GET /opds/v2/{catalog_name}/publications/{entry_id}/borrow` (reading apps)
+
+OPDS has no verb other than GET for following an acquisition link, and Thorium dereferences borrow links with GET. The GET is idempotent per user. It always answers `200` with the publication as the user's loan state stands after the call:
+
+| User's state before the call | What happens | Publication carries |
+|---|---|---|
+| Holds a loan | nothing | `.lcpl` link |
+| Reservation `available` (`ready`) | reservation claimed | `.lcpl` link |
+| Reservation `queued` | nothing (not queued twice) | borrow link, `reserved`, `holds.position` |
+| Nothing, copy free | loan issued | `.lcpl` link |
+| Nothing, every copy out | hold placed | borrow link, `reserved`, `holds.position` |
+
+Errors: `401` + Authentication Document when not signed in. `400` when the LCP passphrase is missing. `409` problem detail with a `reason_code` when the title is not lendable or the user is over the reservation cap.
+
+`POST /opds/v2/{catalog_name}/publications/{entry_id}/borrow` (portal)
+
+Issues a loan and answers `201` with the same publication, or `409` (`already_borrowed`, `no_available_slots`, `not_lendable`). It never places a hold.
 
 **Prerequisites:**
 1. User must be authenticated
@@ -323,11 +359,19 @@ Returns an [OPDS Authentication Document 1.0](https://drafts.opds.io/authenticat
 Two authentication flows are advertised:
 
 1. **HTTP Basic** (`http://opds-spec.org/auth/basic`) - Username and password sent in the `Authorization` header
-2. **Bearer Token** (`http://opds-spec.org/auth/bearer`) - JWT access token obtained from `POST /api/v1/token`
+2. **Bearer Token** (`http://opds-spec.org/auth/bearer`) - JWT access token obtained from `POST /api/v1/token`. This is not a registered flow type. Readers that don't know it skip it, and Thorium uses Basic.
+
+Every `401` from an OPDS endpoint (1.2 and 2.0) answers with **this document as the body**:
+
+- `Content-Type: application/opds-authentication+json`
+- `Link: <…/opds/v2/auth>; rel="http://opds-spec.org/auth/document"`
+- `WWW-Authenticate: Basic`
+
+Thorium shows its sign-in dialog only for an auth-document body. It reads a `problem+json` 401 as a plain error.
 
 ### How Authentication Works in Thorium
 
-1. Thorium discovers the auth document via the catalog's auth link
+1. Thorium requests a feed or a borrow link and gets `401` with the auth document
 2. Thorium shows a login dialog (username + password fields)
 3. User enters credentials
 4. Thorium uses HTTP Basic authentication for subsequent requests
