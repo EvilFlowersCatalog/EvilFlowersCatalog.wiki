@@ -51,6 +51,8 @@ All settings live in `evil_flowers_catalog/settings/base.py` and are read throug
 | `EVILFLOWERS_IMAGE_MIME` | ❌ | `image/gif image/jpeg image/png` | Accepted image MIME types. |
 | `EVILFLOWERS_IMAGE_THUMBNAIL` | ❌ | `(768, 480)` | Thumbnail dimensions. |
 | `EVILFLOWERS_FEEDS_NEW_LIMIT` | ✔ | `20` | Item count for the **Latest** and **Popular** OPDS 1.2 feeds. |
+| `EVILFLOWERS_OPDS_PAGE_SIZE` | ✔ | `50` | Page size of OPDS 1.2 acquisition feeds and the shelf (RFC 5005 `next`/`previous` links). A feed's own `per_page` overrides it. |
+| `EVILFLOWERS_OPDS_COMPLETE_FEED_MAX_ENTRIES` | ✔ | `2000` | The OPDS 1.2 Complete Acquisition Feed is served whole with `fh:complete` up to this many entries; a larger catalog is paged at this size (OPDS 1.2 §2.5). |
 | `EVILFLOWERS_IDENTIFIERS` | ❌ | `isbn google doi dataverse_pid dataverse_dataset_id` | Recognized external identifier types. |
 | `EVILFLOWERS_MODIFIERS` | ❌ | `{"application/pdf": "apps.core.modifiers.pdf.PDFModifier"}` | MIME → modifier class for per-acquisition transformations (slicing, watermarking, …). |
 | `EVILFLOWERS_CONTACT_EMAIL` | ✔ (`CONTACT_EMAIL`) | `root@localhost` | Administrator contact address surfaced in PDF intro pages and notification footers. |
