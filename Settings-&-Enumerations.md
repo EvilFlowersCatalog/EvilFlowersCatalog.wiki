@@ -131,7 +131,7 @@ See [Model Context Protocol](Model-Context-Protocol.md) for the endpoint and too
 | `EVILFLOWERS_MCP_MAX_LIMIT` | `50` | Ceiling on `limit`. Below the REST one on purpose: every result is spent from a model's context window. |
 | `EVILFLOWERS_MCP_SUMMARY_MAX_CHARS` | `600` | Summary truncation in search hits. |
 | `EVILFLOWERS_MCP_CONTENT_MAX_CHARS` | `4000` | Description truncation in `get_entry`. |
-| `EVILFLOWERS_MCP_ALLOWED_ORIGINS` | — | Comma-separated browser origins permitted to reach the endpoint (DNS-rebinding guard). Unset disables the check; non-browser MCP clients send no `Origin`. |
+| `EVILFLOWERS_MCP_ALLOWED_ORIGINS` | origin of `EVILFLOWERS_BASE_URL` | Comma-separated browser origins permitted to reach the endpoint (DNS-rebinding guard). Requests without an `Origin` header (non-browser MCP clients) always pass. `*` disables the check. |
 | `EVILFLOWERS_MCP_ALLOW_WRITE` | `1` | The management tools (create/update/delete feeds and categories). `0` removes them from `tools/list` entirely, so an agent is never told they exist. |
 | `EVILFLOWERS_MCP_REQUIRE_AUTHENTICATION` | `0` | `1` refuses anonymous sessions at the transport with a 401 challenge — no public browsing without a credential, and no tool listing either. |
 | `EVILFLOWERS_MCP_AUTHENTICATION_SCHEMAS` | `Bearer` | Comma-separated subset of `SECURED_VIEW_AUTHENTICATION_SCHEMAS` this endpoint accepts. Basic is excluded by default: it would put a reusable (possibly LDAP) password in an agent's config file, whereas an API key is independently revocable. |

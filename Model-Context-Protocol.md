@@ -100,15 +100,13 @@ project's `SecuredView`.
 | `Bearer` | API key JWT | **Prefer this.** Revocable on its own, scoped to one credential, carries no password. Mint with `POST /api/v1/api_keys` or the `create_api_key` tool. |
 | `Basic` | `username:password`, base64 | Resolved through the configured `AuthSource` chain — the local database or LDAP, exactly as the REST API and OPDS feeds do. |
 
-Both are enabled by default (`EVILFLOWERS_MCP_AUTHENTICATION_SCHEMAS=Bearer,Basic`). Basic is
-there because many MCP clients can only attach a username and a password, and because a
-librarian curating the catalog through an agent should not have to mint an API key first — but
-it costs something real: with an LDAP-backed user it puts the directory password in an agent's
-config file, and it cannot be revoked without changing that password. A deployment that would
-rather agents never hold a reusable password sets:
+Only Bearer is enabled by default (`EVILFLOWERS_MCP_AUTHENTICATION_SCHEMAS=Bearer`, issue #100).
+Basic costs something real: with an LDAP-backed user it puts the directory password in an
+agent's config file, and it cannot be revoked without changing that password. Some MCP clients
+can only attach a username and a password; a deployment that needs to serve them opts in:
 
 ```bash
-EVILFLOWERS_MCP_AUTHENTICATION_SCHEMAS=Bearer
+EVILFLOWERS_MCP_AUTHENTICATION_SCHEMAS=Bearer,Basic
 ```
 
 Two further restrictions apply to both schemes:
@@ -426,7 +424,7 @@ appears only for DRM-protected titles. Long prose is truncated at
 | `EVILFLOWERS_MCP_ENABLED` | `1` | `0` unmounts the route entirely — a probe gets 404 |
 | `EVILFLOWERS_MCP_ALLOW_WRITE` | `1` | `0` removes every management tool from `tools/list` |
 | `EVILFLOWERS_MCP_REQUIRE_AUTHENTICATION` | `0` | `1` refuses anonymous sessions with a 401 challenge |
-| `EVILFLOWERS_MCP_AUTHENTICATION_SCHEMAS` | `Bearer,Basic` | Accepted auth schemes; narrow to `Bearer` to keep passwords out of agent configs |
+| `EVILFLOWERS_MCP_AUTHENTICATION_SCHEMAS` | `Bearer` | Accepted auth schemes; `Bearer,Basic` opts in to username/password |
 | `EVILFLOWERS_MCP_DEFAULT_LIMIT` | `10` | Page size when the caller does not ask |
 | `EVILFLOWERS_MCP_MAX_LIMIT` | `50` | Ceiling; below the REST one, because results cost context |
 | `EVILFLOWERS_MCP_MAX_BULK_ITEMS` | `100` | Records one bulk write may touch |
@@ -435,7 +433,7 @@ appears only for DRM-protected titles. Long prose is truncated at
 | `EVILFLOWERS_MCP_MAX_REQUEST_BYTES` | `1048576` | Ceiling on one JSON-RPC request body |
 | `EVILFLOWERS_MCP_UPLOAD_TTL` | `900` | Seconds an upload link stays valid |
 | `EVILFLOWERS_MCP_UPLOAD_MAX_BYTES` | `209715200` | Largest file one upload link accepts; keep the proxy's body limit at least this high |
-| `EVILFLOWERS_MCP_ALLOWED_ORIGINS` | unset | Comma-separated browser origins (DNS-rebinding guard) |
+| `EVILFLOWERS_MCP_ALLOWED_ORIGINS` | origin of `EVILFLOWERS_BASE_URL` | Comma-separated browser origins (DNS-rebinding guard). Requests without `Origin` always pass; `*` turns the check off |
 
 ## Operating notes
 
