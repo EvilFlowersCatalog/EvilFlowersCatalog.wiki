@@ -96,7 +96,8 @@ All OPDS 2.0 endpoints are mounted under `/opds/v2/`.
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| GET | `/opds/v2/auth` | No | OPDS Authentication Document |
+| GET | `/opds/v2/auth` | No | OPDS Authentication Document (catalog-independent) |
+| GET | `/opds/v2/{catalog}/auth` | No | The catalog's Authentication Document, with its shelf link |
 | GET | `/opds/v2/{catalog}/` | Catalog | Root catalog feed (navigation) |
 | GET | `/opds/v2/{catalog}/publications` | Catalog | Paginated publication feed |
 | GET | `/opds/v2/{catalog}/publications/{id}` | Catalog | Single publication with metadata |
@@ -352,30 +353,50 @@ Extends the loan by the default duration from the current expiration date.
 
 ### OPDS Authentication Document
 
-`GET /opds/v2/auth`
+`GET /opds/v2/{catalog_name}/auth` (per catalog; what feeds and 401s point to)
 
-Returns an [OPDS Authentication Document 1.0](https://drafts.opds.io/authentication-for-opds-1.0) describing the available authentication methods. Reading apps use this to present login UI.
+`GET /opds/v2/auth` (catalog-independent; kept for clients that saved it)
+
+Returns an [OPDS Authentication Document 1.0](https://drafts.opds.io/authentication-for-opds-1.0) describing the available authentication methods. Reading apps use this to present login UI. Neither URL requires authentication, even for a private catalog. A private catalog's document doesn't show its title.
+
+The per-catalog document also carries `links`:
+
+| `rel` | `type` | Target |
+|---|---|---|
+| `http://opds-spec.org/shelf` | `application/opds+json` | `/opds/v2/{catalog}/shelf` |
+| `start` | `application/opds+json` | `/opds/v2/{catalog}/` |
+
+Thorium needs the shelf link, typed exactly `application/opds+json`. Without it, the person icon on a catalog card keeps reopening the sign-in dialog and never reaches the shelf.
 
 Two authentication flows are advertised:
 
 1. **HTTP Basic** (`http://opds-spec.org/auth/basic`) - Username and password sent in the `Authorization` header
 2. **Bearer Token** (`http://opds-spec.org/auth/bearer`) - JWT access token obtained from `POST /api/v1/token`. This is not a registered flow type. Readers that don't know it skip it, and Thorium uses Basic.
 
-Every `401` from an OPDS endpoint (1.2 and 2.0) answers with **this document as the body**:
+Every `401` from an OPDS endpoint (1.2 and 2.0) answers with **the catalog's document as the body**:
 
 - `Content-Type: application/opds-authentication+json`
-- `Link: <…/opds/v2/auth>; rel="http://opds-spec.org/auth/document"`
+- `Link: <…/opds/v2/{catalog}/auth>; rel="http://opds-spec.org/auth/document"`
 - `WWW-Authenticate: Basic`
 
 Thorium shows its sign-in dialog only for an auth-document body. It reads a `problem+json` 401 as a plain error.
 
 ### How Authentication Works in Thorium
 
-1. Thorium requests a feed or a borrow link and gets `401` with the auth document
-2. Thorium shows a login dialog (username + password fields)
-3. User enters credentials
-4. Thorium uses HTTP Basic authentication for subsequent requests
-5. For borrowing operations, Thorium sends the Basic auth header with each request
+Two ways lead to the sign-in dialog. Both were checked against the Thorium `develop` source.
+
+**Person icon on the catalog card** (the way in for a public catalog):
+
+1. When a feed is **added**, Thorium reads the OPDS 2.0 root anonymously and follows its `http://opds-spec.org/auth/document` link. If the response is an authentication document, Thorium saves that URL with the feed and shows a person icon on the card.
+    - Discovery runs only when a feed is first saved. Editing the URL of a saved feed does not run it, so delete the feed and add it again.
+    - Discovery reads OPDS 2.0 roots only. Add the `/opds/v2/{catalog}/` URL.
+2. Clicking the icon fetches the saved document and opens its `http://opds-spec.org/shelf` link.
+3. Without credentials the shelf answers `401` with the document, and Thorium shows the login dialog (username + password fields).
+4. After signing in, the same icon opens **My Shelf**.
+
+**A 401 while browsing:** opening a borrow link or the shelf without credentials. A public catalog's feeds never return 401, so browsing alone never asks you to sign in.
+
+Credentials are saved per host. Thorium attaches them to every later request to that host, Borrow included.
 
 See the [Thorium Reader Setup Guide](../readium/thorium-setup-guide.md) for step-by-step instructions.
 

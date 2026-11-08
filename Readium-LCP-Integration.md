@@ -698,6 +698,32 @@ The webhook is not required for normal operation because the service uses optimi
 
 If this webhook returns a non-2xx status, `lcpencrypt` will roll back by deleting the content from the LCP server. The endpoint must always return 2xx on success.
 
+lcpencrypt sends no `traceparent`, so this request starts its own trace. The handler sets `lcp.content_id` on its span, so `{span.lcp.content_id="<id>"}` in Tempo finds it together with the dispatch trace.
+
+### POST /hooks/encryption/result
+
+Result report from the lcpencrypt worker, one per task, for **every** outcome ([#99](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/issues/99)). The worker sends it only when the task was dispatched with a `report` URL, i.e. when `EVILFLOWERS_READIUM_LCPENCRYPT_REPORT_URL` is set. Basic credentials in that URL are required, as for the notify URL.
+
+```json
+{
+  "contentid": "78fb2c60-…",
+  "task_id": "ec689b37-…",
+  "trace_id": "6d98d2e07ce0e553407a00057aad4b39",
+  "success": false,
+  "error": "Encryption failed: … exited with return code 1: …",
+  "report": {"cover": "rendered", "pages": 237, "toc_entries": 136, "warnings": []}
+}
+```
+
+- `success: false` marks the job `failed` with `error`. This includes a package lcpencrypt withdrew from the License Server after a failed notify, even when the notify hook had already marked it `registered`.
+- `success: true` stores `report` and leaves the status to the notify hook; the two may arrive in either order.
+- A report whose `task_id` is not the job's current one (the job was re-queued since) is answered `200 {"status": "ignored"}`.
+- Responses: 400 malformed, 401 credentials, 404 unknown `contentid` (all final for the worker); 5xx is retried.
+
+The request carries the worker's `traceparent`, so it joins the dispatch trace (`apply_async` → worker `lcpencrypt` → this request).
+
+Every dispatch (`_queue_encryption_task`) mints the Celery task id itself and stores it on `EncryptedContent` with the current `trace_id`, an `attempts` counter and `last_dispatched_at`. `list_encryption_jobs` returns them, the last `report`, and `stale: true` for a `pending` job without a report dispatched more than `EVILFLOWERS_READIUM_ENCRYPTION_STALE_MINUTES` (default 15) ago.
+
 ### Encrypted Content Download
 
 `GET /readium/v1/content/{lcp_content_id}` (and `…/{lcp_content_id}.lcpdf`) — public download of the encrypted publication. Safe to expose because the bytes are encrypted; the LCP license is what gates decryption.
@@ -720,6 +746,16 @@ EVILFLOWERS_READIUM_LSDSV_URL = 'http://lsd-server:8990'
 # Public base URL used for encrypted content URLs in licenses
 # Default: http://{DJANGO_RUNSERVER_IP}:{DJANGO_RUNSERVER_PORT}
 EVILFLOWERS_READIUM_BASE_URL = 'https://yourdomain.com'
+
+# Callback lcpencrypt POSTs to after a successful encryption (`-notify`)
+EVILFLOWERS_READIUM_LCPENCRYPT_NOTIFY_URL = 'http://user:pass@catalog:8000/readium/v1/hooks/encryption'
+
+# Where the worker reports every task's outcome (#99); unset = no reports,
+# and a job that fails in the worker stays pending
+EVILFLOWERS_READIUM_LCPENCRYPT_REPORT_URL = 'http://user:pass@catalog:8000/readium/v1/hooks/encryption/result'
+
+# list_encryption_jobs flags a pending job without a report as `stale` after this
+EVILFLOWERS_READIUM_ENCRYPTION_STALE_MINUTES = 15
 
 # Local directory for encrypted content storage
 # Default: {BASE_DIR}/data/evilflowers/readium
