@@ -17,7 +17,8 @@ This page lists the Django management commands shipped with the project. Run any
 | [`check_overshared_licenses`](#check_overshared_licenses) | List (and optionally revoke) licenses whose device count exceeds the oversharing threshold. |
 | [`generate_lcp_certification_bundle`](#generate_lcp_certification_bundle) | Produce the EDRLab LCP certification artifacts. |
 | [`check_production_mode`](#check_production_mode) | Smoke-test that the LCP production-mode patch is applied. |
-| [`reindex_acquisitions`](#reindex_acquisitions) | Re-enqueue text-service indexing for acquisitions. |
+| [`reindex_search`](#reindex_search) | Text search configurations, full-text index and BM25 index of every entry. |
+| [`embed_entries`](#embed_entries) | Entry vectors for semantic search through `tei-embed`. |
 | [`dataverse_prepublish_debug`](#dataverse_prepublish_debug) | Replay a Dataverse prepublish webhook locally. |
 | [`compile_templates`](#compile_templates) | Validate every MJML notification template. |
 | [`test_notification`](#test_notification) | Send a single notification of a given type to a user. |
@@ -224,22 +225,36 @@ python manage.py check_production_mode
 
 ---
 
-## reindex_acquisitions
+## reindex_search
 
-IP-008 Phase 6 F2 operator command. Re-enqueues the text-service indexing task (`text:index:{entry_id}`) for matching acquisitions. The task ID is deterministic so Celery coalesces duplicates — running this twice is safe.
+IP-020 / IP-021. Creates missing text search configurations (Slovak/Czech once the PostgreSQL image has
+the hunspell dictionaries), rebuilds the full-text index and the denormalised search text of every entry,
+and creates the BM25 index when `pg_search` is installed. Restart the application and Celery workers
+afterwards: each process caches which configurations exist and whether BM25 is available.
 
 ```bash
-python manage.py reindex_acquisitions
-python manage.py reindex_acquisitions --catalog stu
-python manage.py reindex_acquisitions --since 2026-05-01
-python manage.py reindex_acquisitions --catalog stu --since 2026-05-01 --dry-run
+python manage.py reindex_search
+```
+
+---
+
+## embed_entries
+
+IP-021. Embeds entries (title, authors, categories, summary) through `tei-embed` for semantic search.
+New and edited entries are embedded by a Celery task after commit; this command is the backfill.
+
+```bash
+python manage.py embed_entries --missing
+python manage.py embed_entries --catalog stu
 ```
 
 | Argument | Default | Description |
 |---|---|---|
+| `--missing` | off | Only entries without a vector of the current model. |
 | `--catalog` | all | Restrict to one catalog by `url_name`. |
-| `--since` | none | Only acquisitions touched on or after this `YYYY-MM-DD`. |
-| `--dry-run` | off | Print enqueue candidates without publishing tasks. |
+| `--batch` | `64` | Entries per round of TEI calls. |
+
+`reindex_acquisitions` was removed with the search-service (IP-021).
 
 ---
 

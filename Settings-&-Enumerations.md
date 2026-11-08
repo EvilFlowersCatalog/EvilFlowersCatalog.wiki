@@ -137,12 +137,22 @@ See [Model Context Protocol](Model-Context-Protocol.md) for the endpoint and too
 | `EVILFLOWERS_MCP_AUTHENTICATION_SCHEMAS` | `Bearer` | Comma-separated subset of `SECURED_VIEW_AUTHENTICATION_SCHEMAS` this endpoint accepts. Basic is excluded by default: it would put a reusable (possibly LDAP) password in an agent's config file, whereas an API key is independently revocable. |
 | `EVILFLOWERS_MCP_MAX_REQUEST_BYTES` | `1048576` | Ceiling on one JSON-RPC request body. |
 
-## Search service (IP-008 Phase 6)
+## Search (IP-020, IP-021)
+
+Search runs in PostgreSQL; the search-service and `SEARCH_SERVICE_*` are gone.
 
 | Env | Default | Description |
 |---|---|---|
-| `SEARCH_SERVICE_URL` | empty (disabled) | Base URL of the external search service used for `?mode=keyword|semantic`. |
-| `SEARCH_SERVICE_TIMEOUT_SECONDS` | `10` | HTTP timeout for the search backend. |
+| `EVILFLOWERS_EMBEDDING_URL` | empty (words only) | `tei-embed` base URL (multilingual-e5-large-instruct). |
+| `EVILFLOWERS_EMBEDDING_API_KEY` | empty | Bearer key of `tei-embed` (1Password `ELVIRA/stu.inference.tei`). |
+| `EVILFLOWERS_EMBEDDING_HOST` | empty | `Host` header for the Compose path through the internal gateway (`embed.elvira.internal`). |
+| `EVILFLOWERS_EMBEDDING_MODEL` | from TEI `/info` | `model@revision` stored with every vector; pin it in production so `/info` is never on the request path. |
+| `EVILFLOWERS_SEARCH_VECTOR_MIN_SCORE` | `0.8` | Cosine similarity floor of the meaning channel. |
+| `EVILFLOWERS_SEARCH_VECTOR_WEIGHT` | `0.5` | Weight of the meaning channel in Reciprocal Rank Fusion (words: 1.0). |
+| `EVILFLOWERS_SEARCH_VECTOR_CANDIDATES` | `100` | Entries the meaning channel contributes at most. |
+| `EVILFLOWERS_SEARCH_RRF_K` | `60` | RRF constant. |
+| `EVILFLOWERS_SEARCH_TRIGRAM_THRESHOLD` | `0.45` | Typo fallback: trigram word similarity of title/author. |
+| `EVILFLOWERS_SEARCH_SUGGEST_THRESHOLD` | `0.3` | `did_you_mean`: similarity of a suggested word. |
 
 ## Notifications (IP-002)
 
