@@ -33,6 +33,8 @@ All settings live in `evil_flowers_catalog/settings/base.py` and are read throug
 | `CELERY_BROKER_URL` | `redis://{REDIS_HOST}:{REDIS_PORT}/{REDIS_DATABASE}` | Override to point Celery at a different broker. |
 | `CELERY_TASK_TIME_LIMIT` | `1800` | Hard time limit per task in seconds (default 30 min). |
 | `CELERY_TIMEZONE` | `UTC` | Celery scheduling timezone. |
+| `CELERY_HOSTNAME` | `catalog@%h` | Node name of the catalog's Celery worker (`--hostname`, set in the image). `%h` expands to the container hostname; on k8s set a stable name such as `catalog@dev`, so Flower does not list every pod of a rollout. |
+| `EVILFLOWERS_DISPLAY_TIME_ZONE` | `Europe/Bratislava` | Time zone of dates in notification e-mails and of the assistant's daily quota reset. Processes always run in UTC (`TIME_ZONE`); do not change that, Celery worker events depend on it. |
 
 ## Authentication
 
