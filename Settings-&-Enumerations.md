@@ -23,7 +23,6 @@ All settings live in `evil_flowers_catalog/settings/base.py` and are read throug
 | `PGUSER` | — | Database user. |
 | `PGPASSWORD` | — | Database password. |
 | `PGBOUNCER_TRANSACTION_POOLING` | `0` | `1` when `PGHOST`/`PGPORT` is PgBouncer in transaction mode: sets `DISABLE_SERVER_SIDE_CURSORS`, because a named cursor's next fetch can land on another server connection. Leave `0` for session mode and direct connections. |
-
 ## Redis & Celery
 
 | Env | Default | Description |
