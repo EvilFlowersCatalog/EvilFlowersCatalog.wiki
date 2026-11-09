@@ -22,6 +22,7 @@ All settings live in `evil_flowers_catalog/settings/base.py` and are read throug
 | `PGDATABASE` | — | Database name. |
 | `PGUSER` | — | Database user. |
 | `PGPASSWORD` | — | Database password. |
+| `PGBOUNCER_TRANSACTION_POOLING` | `0` | `1` when `PGHOST`/`PGPORT` is PgBouncer in transaction mode: sets `DISABLE_SERVER_SIDE_CURSORS`, because a named cursor's next fetch can land on another server connection. Leave `0` for session mode and direct connections. |
 
 ## Redis & Celery
 
@@ -81,6 +82,8 @@ See [Storage](Storage.md) for the full driver matrix.
 | `EVILFLOWERS_STORAGE_S3_SECRET_KEY` | ✔ | — | S3 secret key. |
 | `EVILFLOWERS_STORAGE_S3_SECURE` | ✔ | `0` | TLS toggle (`1` = HTTPS). |
 | `EVILFLOWERS_STORAGE_S3_BUCKET` | ✔ | — | Target bucket. |
+| `EVILFLOWERS_ORPHAN_CLEANUP_SCHEDULE` | ✔ | unset (off) | Cron expression (`m h dom mon dow`) of the beat job that deletes storage directories no catalog or entry owns (`apps.tasks.tasks.cleanup_orphans`). |
+| `EVILFLOWERS_ORPHAN_CLEANUP_MIN_AGE_HOURS` | ✔ | `168` | An orphan directory holding a file modified more recently than this is kept. |
 
 ## Event broker
 
@@ -156,6 +159,15 @@ Search runs in PostgreSQL; the search-service and `SEARCH_SERVICE_*` are gone.
 | `EVILFLOWERS_SEARCH_TRIGRAM_THRESHOLD` | `0.45` | Typo fallback: trigram word similarity of title/author. |
 | `EVILFLOWERS_SEARCH_SUGGEST_THRESHOLD` | `0.3` | `did_you_mean`: similarity of a suggested word. |
 
+## Ratings and reviews (IP-023)
+
+| Env | Default | Description |
+|---|---|---|
+| `EVILFLOWERS_REVIEWS_ENABLED` | `1` | `0` answers 404 on the review endpoints and returns `rating: null` on entries. |
+| `EVILFLOWERS_REVIEWS_BODY_MAX_CHARS` | `5000` | Longest review text accepted. |
+| `EVILFLOWERS_REVIEWS_PRIOR_MEAN` | `3.0` | Prior of the Bayesian average used by `order_by=-rating`. |
+| `EVILFLOWERS_REVIEWS_PRIOR_WEIGHT` | `5` | How many prior ratings the Bayesian average adds; higher pulls entries with few ratings harder to the prior. |
+
 ## Notifications (IP-002)
 
 | Setting | Env | Default | Description |
@@ -182,6 +194,7 @@ Application-level cache lifetimes (Redis keys prefixed with `evilflowers:`). Val
 | Env | Description |
 |---|---|
 | `EVILFLOWERS_BACKUP_PGDUMP_BIN` | Path to the `pg_dump` binary (default: `pg_dump`). |
+| `EVILFLOWERS_BACKUP_PGHOST` / `EVILFLOWERS_BACKUP_PGPORT` | Direct PostgreSQL host and port for `pg_dump`, past PgBouncer. Unset: `PGHOST` / `PGPORT`. |
 | `EVILFLOWERS_BACKUP_SCHEDULE` | Cron expression (`m h dom mon dow`) controlling the backup beat job. |
 | `EVILFLOWERS_BACKUP_DESTINATION` | Backup target — local path or `s3://bucket/prefix`. |
 | `EVILFLOWERS_BACKUP_S3_HOST` | S3 endpoint for the destination strategy. |
