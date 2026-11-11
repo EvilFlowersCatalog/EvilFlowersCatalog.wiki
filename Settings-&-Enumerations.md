@@ -23,6 +23,11 @@ All settings live in `evil_flowers_catalog/settings/base.py` and are read throug
 | `PGUSER` | — | Database user. |
 | `PGPASSWORD` | — | Database password. |
 | `PGBOUNCER_TRANSACTION_POOLING` | `0` | `1` when `PGHOST`/`PGPORT` is PgBouncer in transaction mode: sets `DISABLE_SERVER_SIDE_CURSORS`, because a named cursor's next fetch can land on another server connection. Leave `0` for session mode and direct connections. |
+| `EVILFLOWERS_DB_POOL` | `0` | `1`: a psycopg connection pool per gunicorn worker process, shared by its greenlets (#133). Only the gunicorn process uses it (`conf/gunicorn.conf.py` marks it); Celery (prefork closes the pool around every task) and management commands connect per task/command, whatever this says. |
+| `PGPOOL_MIN` / `PGPOOL_MAX` | `2` / `10` | Pooled connections per worker process. PgBouncer sees up to workers (4) × `PGPOOL_MAX` client connections per pod. In PgBouncer **session** mode each also pins a server connection, so keep the total under the database's `max_db_connections`; transaction mode has no such limit. `PGPOOL_MAX=0` turns the pool off. |
+| `PGPOOL_TIMEOUT` | `5` | Seconds a request waits for a free pooled connection before it fails (`PoolTimeout`). |
+| `PGPOOL_MAX_IDLE` | `300` | Seconds an idle pooled connection is kept above `PGPOOL_MIN`. |
+| `PGPOOL_HEALTH_CHECKS` | `0` | `1` tests a pooled connection before each request uses it (one round trip), so a PgBouncer restart fails no request. |
 ## Redis & Celery
 
 | Env | Default | Description |
@@ -153,6 +158,7 @@ Search runs in PostgreSQL; the search-service and `SEARCH_SERVICE_*` are gone.
 | `EVILFLOWERS_EMBEDDING_API_KEY` | empty | Bearer key of `tei-embed` (1Password `ELVIRA/stu.inference.tei`). |
 | `EVILFLOWERS_EMBEDDING_HOST` | empty | `Host` header for the Compose path through the internal gateway (`embed.elvira.internal`). |
 | `EVILFLOWERS_EMBEDDING_MODEL` | from TEI `/info` | `model@revision` stored with every vector; pin it in production so `/info` is never on the request path. |
+| `EVILFLOWERS_EMBEDDING_QUERY_TIMEOUT` | `0.3` | Seconds a catalog search waits for TEI to embed the query (#134); later it runs on the words only (`metadata.search.degraded`) and stays so for its later pages (10 min). Type-ahead never waits: it uses a query vector only when a search cached one. The assistant and passage search keep 2 s. |
 | `EVILFLOWERS_SEARCH_VECTOR_MIN_SCORE` | `0.8` | Cosine similarity floor of the meaning channel. |
 | `EVILFLOWERS_SEARCH_VECTOR_WEIGHT` | `0.5` | Weight of the meaning channel in Reciprocal Rank Fusion (words: 1.0). |
 | `EVILFLOWERS_SEARCH_VECTOR_CANDIDATES` | `100` | Entries the meaning channel contributes at most. |
