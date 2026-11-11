@@ -31,6 +31,7 @@ All settings live in `evil_flowers_catalog/settings/base.py` and are read throug
 | `REDIS_PORT` | `6379` | Redis port. |
 | `REDIS_DATABASE` | `0` | Redis DB index. |
 | `CELERY_BROKER_URL` | `redis://{REDIS_HOST}:{REDIS_PORT}/{REDIS_DATABASE}` | Override to point Celery at a different broker. |
+| `CELERY_BROKER_VISIBILITY_TIMEOUT` | `43200` | Seconds before Redis redelivers an unacknowledged task (12 h). Every consumer of the same Redis db restores *all* unacked tasks older than its own value, so keep it at least as long as the longest task of any service sharing the db (extraction passes take over 2 h). |
 | `CELERY_TASK_TIME_LIMIT` | `1800` | Hard time limit per task in seconds (default 30 min). |
 | `CELERY_TIMEZONE` | `UTC` | Celery scheduling timezone. |
 | `CELERY_HOSTNAME` | `catalog@%h` | Node name of the catalog's Celery worker (`--hostname`, set in the image). `%h` expands to the container hostname; on k8s set a stable name such as `catalog@dev`, so Flower does not list every pod of a rollout. |
