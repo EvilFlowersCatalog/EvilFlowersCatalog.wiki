@@ -35,6 +35,7 @@ All settings live in `evil_flowers_catalog/settings/base.py` and are read throug
 | `CELERY_TASK_TIME_LIMIT` | `1800` | Hard time limit per task in seconds (default 30 min). |
 | `CELERY_TIMEZONE` | `UTC` | Celery scheduling timezone. |
 | `CELERY_HOSTNAME` | `catalog@%h` | Node name of the catalog's Celery worker (`--hostname`, set in the image). `%h` expands to the container hostname; on k8s set a stable name such as `catalog@dev`, so Flower does not list every pod of a rollout. |
+| `CELERY_WORKER_CONCURRENCY` | unset (Celery's default) | Number of prefork worker processes. Celery's default is `os.cpu_count()`, the **node's** core count, which ignores a container CPU limit (16 children in a 4-CPU pod, #129). On k8s set it to the pod's CPU limit. Unset or `0` keeps the default. |
 | `EVILFLOWERS_DISPLAY_TIME_ZONE` | `Europe/Bratislava` | Time zone of dates in notification e-mails and of the assistant's daily quota reset. Processes always run in UTC (`TIME_ZONE`); do not change that, Celery worker events depend on it. |
 
 ## Authentication
