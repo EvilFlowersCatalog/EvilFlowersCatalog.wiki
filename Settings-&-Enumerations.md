@@ -206,6 +206,7 @@ Application-level cache lifetimes (Redis keys prefixed with `evilflowers:`). Val
 |---|---|
 | `EVILFLOWERS_BACKUP_PGDUMP_BIN` | Path to the `pg_dump` binary (default: `pg_dump`). |
 | `EVILFLOWERS_BACKUP_PGHOST` / `EVILFLOWERS_BACKUP_PGPORT` | Direct PostgreSQL host and port for `pg_dump`, past PgBouncer. Unset: `PGHOST` / `PGPORT`. |
+| `EVILFLOWERS_BACKUP_EXCLUDE_TABLE_DATA` | Comma-separated table patterns whose rows `pg_dump` skips (`--exclude-table-data`); the schema stays. E.g. `extraction_*` where extraction results can be re-derived. Unset: everything. |
 | `EVILFLOWERS_BACKUP_SCHEDULE` | Cron expression (`m h dom mon dow`) controlling the backup beat job. |
 | `EVILFLOWERS_BACKUP_DESTINATION` | Backup target — local path or `s3://bucket/prefix`. |
 | `EVILFLOWERS_BACKUP_S3_HOST` | S3 endpoint for the destination strategy. |
