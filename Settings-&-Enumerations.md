@@ -95,6 +95,19 @@ See [Storage](Storage.md) for the full driver matrix.
 | `EVILFLOWERS_ORPHAN_CLEANUP_SCHEDULE` | ✔ | unset (off) | Cron expression (`m h dom mon dow`) of the beat job that deletes storage directories no catalog or entry owns (`apps.tasks.tasks.cleanup_orphans`). |
 | `EVILFLOWERS_ORPHAN_CLEANUP_MIN_AGE_HOURS` | ✔ | `168` | An orphan directory holding a file modified more recently than this is kept. |
 
+## Off-peak model work and the graph (#154)
+
+Cron expressions are in UTC (`m h dom mon dow`). An empty value turns the beat job off. Each beat job is also a maintenance kind on `/api/v1/jobs`, where it can be started by hand.
+
+| Setting | Env | Default | Description |
+|---|---|---|---|
+| `EVILFLOWERS_ASSISTANT_SUMMARISE_SCHEDULE` | ✔ | empty (off) | Beat job `assistant-summarise-sweep`. It declares `assistant.summarise_sections` for the next publications without summaries, most read first, and skips LCP titles. Suggested value: `*/10 0-3 * * *`. |
+| `EVILFLOWERS_ASSISTANT_SUMMARISE_CONCURRENCY` | ✔ | `1` | Publications whose summaries may be on their way at once. A tick only tops this up. |
+| `EVILFLOWERS_ASSISTANT_SUMMARISE_RETRY_HOURS` | ✔ | `20` | A publication whose summaries failed (after 3 attempts) is swept again after this many hours. |
+| `EVILFLOWERS_ASSISTANT_DESCRIBE_FIGURES_SCHEDULE` | ✔ | empty (off) | Beat job `assistant-describe-figures`. It declares `assistant.describe_figures`, and a tick is a no-op while the previous batch is still on its way. Suggested value: `5,35 0-3 * * *`. |
+| `EVILFLOWERS_ASSISTANT_DESCRIBE_FIGURES_BATCH` | ✔ | `10` | Figures one batch describes. |
+| `EVILFLOWERS_GRAPH_REBUILD_SCHEDULE` | ✔ | `50 4 * * *` | Beat job `graph-rebuild`. It drops and re-projects the Apache AGE graph, and is skipped where AGE is not installed. |
+
 ## Event broker
 
 | Env | Default | Description |
@@ -162,6 +175,8 @@ Search runs in PostgreSQL; the search-service and `SEARCH_SERVICE_*` are gone.
 | `EVILFLOWERS_EMBEDDING_API_KEY` | empty | Bearer key of `tei-embed` (1Password `ELVIRA/stu.inference.tei`). |
 | `EVILFLOWERS_EMBEDDING_HOST` | empty | `Host` header for the Compose path through the internal gateway (`embed.elvira.internal`). |
 | `EVILFLOWERS_EMBEDDING_MODEL` | from TEI `/info` | `model@revision` stored with every vector; pin it in production so `/info` is never on the request path. |
+| `EVILFLOWERS_EMBEDDING_BATCH_LANE` | `bulk` | Gateway lane of document batches (entries, regions, passages), sent as `x-embed-lane` like the text worker's `TEI_LANE`: the bulk lane has a 150 s timeout and E-core pods and keeps batches away from searches. Empty sends no header. Readers' queries never carry it. |
+| `EVILFLOWERS_EMBEDDING_BATCH_TIMEOUT` | `150` | Seconds one batch request waits, matching the bulk lane's gateway timeout. Batches retry 429/503/504, timeouts and connection errors 3 times. |
 | `EVILFLOWERS_EMBEDDING_QUERY_TIMEOUT` | `0.3` | Seconds a catalog search waits for TEI to embed the query (#134); later it runs on the words only (`metadata.search.degraded`) and stays so for its later pages (10 min). Type-ahead never waits: it uses a query vector only when a search cached one. The assistant and passage search keep 2 s. |
 | `EVILFLOWERS_SEARCH_EMBED_CONCURRENT` | `true` | Embed the query on a thread while the lexical query runs (#141), so the wait for TEI overlaps the SQL. `false` keeps it on the request thread, after the lexical leg. |
 | `EVILFLOWERS_SEARCH_EMBED_THREADS` | `4` | Threads per process (gunicorn worker, Celery child) for those embeds. |
