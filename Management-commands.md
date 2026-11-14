@@ -23,7 +23,7 @@ This page lists the Django management commands shipped with the project. Run any
 | [`compile_templates`](#compile_templates) | Validate every MJML notification template. |
 | [`test_notification`](#test_notification) | Send a single notification of a given type to a user. |
 | [`test_events`](#test_events) | Smoke-test the event broker with a synthetic model instance. |
-| [`celery_event_handler`](#celery_event_handler) | Listen to Celery worker events and persist them as `JobProtocol` rows. |
+| [`celery_event_handler`](#celery_event_handler) | Apply Celery task events to the job ledger (IP-031). |
 
 ---
 
@@ -316,7 +316,7 @@ python manage.py test_events
 
 ## celery_event_handler
 
-Background process that subscribes to Celery worker events and persists them into the `JobProtocol` table for the task-protocol dashboard. Run it as a supervised service alongside the workers.
+Background process that subscribes to the Celery task events of every worker (catalog and services) and applies them to the job ledger (`JobProtocol` / `JobEvent`, IP-031): status, worker, attempts, result, error and traceback, with the events' own timestamps. An older event never overwrites newer state and `revoked` is final. While the database is unreachable, events are held in memory (up to 20 000) and replayed in order; only an event that fails for its own data is logged and dropped. Run it as a single supervised process alongside the workers (dev: container `events` of pod `evilflowers-beat`). See [Asynchronous Tasks — Background jobs](Asynchronous-Tasks.md#background-jobs-ip-031).
 
 ```bash
 python manage.py celery_event_handler
