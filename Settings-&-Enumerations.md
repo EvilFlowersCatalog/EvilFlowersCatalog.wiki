@@ -163,6 +163,8 @@ Search runs in PostgreSQL; the search-service and `SEARCH_SERVICE_*` are gone.
 | `EVILFLOWERS_EMBEDDING_HOST` | empty | `Host` header for the Compose path through the internal gateway (`embed.elvira.internal`). |
 | `EVILFLOWERS_EMBEDDING_MODEL` | from TEI `/info` | `model@revision` stored with every vector; pin it in production so `/info` is never on the request path. |
 | `EVILFLOWERS_EMBEDDING_QUERY_TIMEOUT` | `0.3` | Seconds a catalog search waits for TEI to embed the query (#134); later it runs on the words only (`metadata.search.degraded`) and stays so for its later pages (10 min). Type-ahead never waits: it uses a query vector only when a search cached one. The assistant and passage search keep 2 s. |
+| `EVILFLOWERS_SEARCH_EMBED_CONCURRENT` | `true` | Embed the query on a thread while the lexical query runs (#141), so the wait for TEI overlaps the SQL. `false` keeps it on the request thread, after the lexical leg. |
+| `EVILFLOWERS_SEARCH_EMBED_THREADS` | `4` | Threads per process (gunicorn worker, Celery child) for those embeds. |
 | `EVILFLOWERS_SEARCH_VECTOR_MIN_SCORE` | `0.8` | Cosine similarity floor of the meaning channel. |
 | `EVILFLOWERS_SEARCH_VECTOR_WEIGHT` | `0.5` | Weight of the meaning channel in Reciprocal Rank Fusion (words: 1.0). |
 | `EVILFLOWERS_SEARCH_VECTOR_CANDIDATES` | `100` | Entries the meaning channel contributes at most. |
