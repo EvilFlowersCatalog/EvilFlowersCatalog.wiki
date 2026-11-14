@@ -107,6 +107,10 @@ Cron expressions are in UTC (`m h dom mon dow`). An empty value turns the beat j
 | `EVILFLOWERS_ASSISTANT_DESCRIBE_FIGURES_SCHEDULE` | ✔ | empty (off) | Beat job `assistant-describe-figures`. It declares `assistant.describe_figures`, and a tick is a no-op while the previous batch is still on its way. Suggested value: `5,35 0-3 * * *`. |
 | `EVILFLOWERS_ASSISTANT_DESCRIBE_FIGURES_BATCH` | ✔ | `10` | Figures one batch describes. |
 | `EVILFLOWERS_GRAPH_REBUILD_SCHEDULE` | ✔ | `50 4 * * *` | Beat job `graph-rebuild`. It drops and re-projects the Apache AGE graph, and is skipped where AGE is not installed. |
+| `EVILFLOWERS_POST_PROCESS_SWEEP_SCHEDULE` | ✔ | `*/5 * * * *` when `EVILFLOWERS_EXTRACTION_ENABLED`, else empty (off) | Beat job `extraction-post-process-sweep` (#155). It declares `extraction.post_process` for active runs not marked with the current `POST_PROCESS_VERSION`, most read first. The first pass after the migration is the backfill; `/api/v1/jobs/summary?kind=extraction.post_process` shows its progress. |
+| `EVILFLOWERS_POST_PROCESS_SWEEP_BATCH` | ✔ | `4` | Post-processing runs in flight at most. Each embeds figures through TEI. |
+| `EVILFLOWERS_POST_PROCESS_MAX_ATTEMPTS` | ✔ | `3` | Runs of one run's post-processing before its job is `failed`. The sweep then skips it until a manual apply or a new `POST_PROCESS_VERSION`. |
+| `EVILFLOWERS_SIMILARITY_REBUILD_SCHEDULE` | ✔ | `20 4 * * 0` | Beat job `extraction-similarity-rebuild` (#155). It recomputes every cross-book section pair with one set of per-language means, weekly, before `graph-rebuild` re-projects `SIMILAR_TO`. |
 
 ## Event broker
 
