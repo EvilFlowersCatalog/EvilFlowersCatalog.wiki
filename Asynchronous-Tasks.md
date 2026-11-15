@@ -47,11 +47,11 @@ celery -A evil_flowers_catalog worker -l info
 celery -A evil_flowers_catalog beat -l info
 ```
 
-Specialized workers (`evilflowers-lcpencrypt-worker`, `evilflowers-ocr-worker`, `evilflowers-data-worker`) live in their own repositories and ship as separate container images. The main project routes tasks to them by **queue name** — see `CELERY_TASK_ROUTES` in `settings/base.py`.
+Specialized workers (`evilflowers-lcpencrypt-worker`, `evilflowers-ocr-service`, `evilflowers-data-worker`) live in their own repositories and ship as separate container images. The main project routes tasks to them by **queue name** — see `CELERY_TASK_ROUTES` in `settings/base.py`.
 
 | Task prefix | Queue | Worker project |
 |---|---|---|
-| `evilflowers_ocr_worker.*` | `evilflowers_ocr_worker` | `evilflowers-ocr-worker` |
+| `evilflowers_ocr_worker.*` | `evilflowers_ocr_worker` | `evilflowers-ocr-service` |
 | `evilflowers_lcpencrypt_worker.*` | `evilflowers_lcpencrypt_worker` | `evilflowers-lcpencrypt-worker` |
 | `evilflowers_data_extractor.*` | (default) | `evilflowers-data-worker` |
 | Everything else | (default) | In-process default worker |
@@ -81,23 +81,20 @@ These are owned by separate repositories. Dispatch them with `celery.signature` 
 
 | Task name | Worker | Description |
 |---|---|---|
-| `evilflowers_ocr_worker.ocr` | `evilflowers-ocr-worker` | Runs Tesseract OCR over a PDF and writes the OCR'd output back to storage. |
+| `evilflowers_ocr_worker.ocr` | `evilflowers-ocr-service` | OCRs a PDF (Tesseract or RapidOCR) into a new file plus an outcome file. Sent only by the `files.ocr` job kind, never directly. |
 | `evilflowers_lcpencrypt_worker.encrypt` | `evilflowers-lcpencrypt-worker` | Calls the Go `lcpencrypt` binary to encrypt a publication with AES-256 and register it with the LCP Server. See [Readium LCP Integration — Workflow 1](Readium-LCP-Integration.md#workflow-1-content-encryption-one-time-per-publication). |
 | `evilflowers_data_extractor.extract` | `evilflowers-data-worker` | Extracts metadata, BibTeX, and full-text content from uploaded acquisitions. |
 
-Example dispatch:
+Tasks that a job kind owns are sent by declaring the job, never by hand. Example:
 
 ```python
-from celery import signature
+from apps.tasks.contract import declare
 
-sig = signature(
-    "evilflowers_ocr_worker.ocr",
-    args=["/path/to/source.pdf", "/path/to/destination.pdf", "eng"],
-)
-result = sig.apply_async()
+declare("files.ocr", acquisition.pk, spec={"engine": "rapidocr"})
 ```
 
-The router automatically sends the call to the correct queue because of the `evilflowers_ocr_worker.*` rule in `CELERY_TASK_ROUTES`.
+The router sends each task to its queue because of the matching rule in `CELERY_TASK_ROUTES`, for
+example `evilflowers_ocr_worker.*`.
 
 ---
 
@@ -154,7 +151,7 @@ matches. There is one resource, `/api/v1/jobs`, and one facade, `JobFacade`
 - **Contributing a kind.** An app subclasses `JobDefinition` in `apps/<app>/jobs.py`, importing only
   `apps.tasks.contract`. It sets the Celery task, the subject model and a pydantic spec, and implements
   `check` (`Ready` / `Blocked(reason)` / `Refused(reason)`), optionally `dispatch`, `observe`,
-  `discover` and `on_report`. Every catalog task has a definition (a test enforces it). Run-only kinds
+  `discover` and, for `outcome_file` kinds, `outcome_path`, `leftovers` and `on_report`. Every catalog task has a definition (a test enforces it). Run-only kinds
   (`notifications.send`, `core.embed_entries`, `dataverse.resume_workflow`) record runs without jobs.
 - **Facts.** A `before_task_publish` hook records every task the catalog sends, as a queued run with
   its exact arguments (secrets redacted). `manage.py celery_event_handler` applies every `task-*` event
@@ -176,7 +173,17 @@ Job states: `pending`, `blocked`, `queued`, `running`, `cancelling`, `succeeded`
 | GET · PATCH | `/api/v1/jobs/{id}` | runs, run counts per task (#150), transitions, declared consequences · change `spec` / `desired_state` |
 | GET | `/api/v1/jobs/kinds`, `/api/v1/jobs/summary` | definitions; counts per kind × state |
 | GET | `/api/v1/jobs/runs` | every run, with or without a job |
-| POST | `/api/v1/jobs/runs/{run_id}/report` | a worker's outcome (the task's `report_url`); API key with `tasks.report_job` |
+
+Workers never call the catalog to report a job. A kind with `outcome_file` (today only `files.ocr`) sends
+two extra kwargs: `outcome`, a storage path, and `token`, a single-use capability token bound to the run
+(scope `job_run_outcome`). The worker writes its outcome as JSON to that path, last and atomically, with
+the token inside. The run's `task-succeeded` / `task-failed` event makes the catalog read and apply the
+file (`JobFacade.apply_outcome`). The reconcile tick applies files whose event was lost. Before applying,
+the catalog checks the file's `run_id`, the token (same run, not expired) and the definition's own checks.
+A file that fails a check fails the job, with reason `outcome rejected: …`. A file from a revoked or
+replaced run is discarded. Either way the catalog deletes the outcome file and any output that no
+acquisition serves. If a worker ever needs an HTTP callback again, it authenticates with its run's token,
+never with a static service API key (#169).
 
 Retry is applying again: an unchanged spec on a job still on its way changes nothing, and on a finished
 job it runs again. Cancel is `desired_state: cancelled`. Re-encrypting is applying `readium.encrypt` with
@@ -188,12 +195,15 @@ over the facade (IP-031 Q11).
 **OCR (#146)** is the kind `files.ocr`, served by
 [evilflowers-ocr-service](https://github.com/EvilFlowersCatalog/evilflowers-ocr-service) (task
 `evilflowers_ocr_worker.ocr`). It is blocked until that worker runs (`EVILFLOWERS_OCR_ENABLED`); an
-upload declares it when the entry has `evilflowers_ocr_enabled`. The worker writes `…/ocr/<run>.pdf`
-and reports. With `evilflowers_ocr_rewrite` the file replaces the acquisition's, and LCP re-encryption
-and extraction are declared as follow-up jobs (`cause_id`); otherwise it is added as a new acquisition.
+upload declares it when the entry has `evilflowers_ocr_enabled`. Only PDFs on local storage are OCR'd.
+The worker writes `…/ocr/<run>.pdf`, then the outcome `…/ocr/<run>.json`. With `evilflowers_ocr_rewrite`
+the file replaces the acquisition's, and LCP re-encryption and extraction are declared as follow-up jobs
+(`cause_id`); otherwise it is added as a new acquisition. The engine is the spec's `engine` (`tesseract`,
+`rapidocr`), else the entry's `evilflowers_ocr_engine`, else the worker's default (#156).
 
 Settings: `EVILFLOWERS_JOBS_STALE_MINUTES`, `_LOST_GRACE_MINUTES`, `_SERVICE_TIME_LIMIT_HOURS`,
-`_QUEUED_LOST_HOURS`, `_RETENTION_DAYS`, `_RETENTION_FAILED_DAYS`, `_IGNORE_TASKS`, `_REPORT_BASE_URL`;
+`_QUEUED_LOST_HOURS`, `_RETENTION_DAYS`, `_RETENTION_FAILED_DAYS`, `_IGNORE_TASKS`,
+`_OUTCOME_TOKEN_TTL_SECONDS` (0: queued-lost hours + the kind's time limit + the lost grace);
 `EVILFLOWERS_OCR_ENABLED`, `_QUEUE`, `_TIME_LIMIT`. Design and decisions:
 [IP-031](https://github.com/EvilFlowersCatalog/EvilFlowersCatalog/blob/develop/docs/proposals/posts/ip-031-background-jobs.md).
 

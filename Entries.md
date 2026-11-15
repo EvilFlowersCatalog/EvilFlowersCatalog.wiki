@@ -8,8 +8,9 @@ The `Entry.config` JSON column is validated against the `EntryConfig` `TypedDict
 
 | Key | Default | Description |
 |---|---|---|
-| `evilflowers_ocr_enabled` | `false` | When `true`, EvilFlowers dispatches a Tesseract OCR task on PDF uploads. |
-| `evilflowers_ocr_rewrite` | `false` | When `true` and OCR is enabled, the original PDF's text layer is replaced by the OCR result. |
+| `evilflowers_ocr_enabled` | `false` | When `true`, a PDF upload declares a `files.ocr` job (see [Background jobs](Asynchronous-Tasks.md#background-jobs-ip-031)). Needs `EVILFLOWERS_OCR_ENABLED` and the entry's language. |
+| `evilflowers_ocr_rewrite` | `false` | When `true`, the OCR'd PDF replaces the acquisition's file, and LCP re-encryption and extraction run again. When `false`, it is added as a new acquisition. |
+| `evilflowers_ocr_engine` | (unset) | `tesseract` or `rapidocr`: the OCR engine when the job's spec names none. Unset: the worker's `OCR_DEFAULT_ENGINE` (#156). |
 | `evilflowers_annotations_create` | `true` | Allows users to create `Annotation` rows on this entry (read by the EvilFlowers Viewer). |
 | `evilflowers_viewer_print` | `true` | Controls whether the EvilFlowers Viewer exposes the print button. |
 | `evilflowers_render_type` | `"document"` | `"document"` — single-shot download; `"page"` — page-by-page rendering. |
