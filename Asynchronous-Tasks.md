@@ -54,7 +54,22 @@ Specialized workers (`evilflowers-lcpencrypt-worker`, `evilflowers-ocr-service`,
 | `evilflowers_ocr_worker.*` | `evilflowers_ocr_worker` | `evilflowers-ocr-service` |
 | `evilflowers_lcpencrypt_worker.*` | `evilflowers_lcpencrypt_worker` | `evilflowers-lcpencrypt-worker` |
 | `evilflowers_data_extractor.*` | (default) | `evilflowers-data-worker` |
+| `EVILFLOWERS_MAINTENANCE_TASKS` (backup, `cleanup_orphans`, `prune_user_activity`, `prune_content_disclosures`, `prune_jobs`, `similarity_rebuild`, `rebuild_graph`, the decider's `edge_sweep` and `subject_sweep`) | `EVILFLOWERS_MAINTENANCE_QUEUE` (default `evilflowers.catalog.maintenance`, direct exchange of the same name) | This repository: a fixed-replica worker with a long shutdown grace, outside any autoscaler (#193) |
 | Everything else | (default) | In-process default worker |
+
+The maintenance queue needs a consumer, or the nightly backup and rebuilds never run:
+
+```bash
+# A dedicated maintenance consumer (k3s: one fixed replica, long terminationGracePeriodSeconds)
+celery -A evil_flowers_catalog worker -l info --queues=evilflowers.catalog.maintenance --concurrency=1
+
+# Or a single worker that does everything (Compose, no autoscaling)
+celery -A evil_flowers_catalog worker -l info --queues=celery,evilflowers.catalog.maintenance
+```
+
+The backup task acks on receipt (`acks_late=False`) whatever `CELERY_TASK_ACKS_LATE` says: a backup
+killed mid-run is not redelivered after the 12 h visibility timeout; the next night runs it again. Its
+hard time limit is 3 h.
 
 ---
 
@@ -69,6 +84,8 @@ These tasks live in this repository and run on the **default** worker. They are 
 | `apps.readium.tasks.sweep_unclaimed_reservations` | Beat — every minute | Expires `available` reservations past `claim_deadline` and promotes the next user in the queue. |
 | `apps.readium.tasks.notify_expiring_licenses` | Beat — daily at 06:00 UTC | Sends `license_expiring_soon` for active licenses expiring within `EVILFLOWERS_READIUM_EXPIRY_REMINDER_DAYS`. Deduped against `NotificationLog`. |
 | `apps.readium.tasks.expire_lapsed_licenses` | Beat — every 5 minutes | Transitions naturally-expired licenses (`ready` / `active` with `expires_at < now`) into the terminal `expired` state. |
+| `apps.decider.tasks.edge_sweep` | Beat — `EVILFLOWERS_DECIDER_EDGE_SCHEDULE` (01:00 when `EVILFLOWERS_DECIDER_URL` is set) | Asks `decider` how each similar section pair relates (same idea, prerequisite, example, loose, unrelated) into `SectionRelation`; the graph draws typed edges, and `unrelated` above the `edge` threshold is hidden (#190). Diagram: `docs/diagrams/sequence-decider-night-sweeps.puml`. |
+| `apps.decider.tasks.subject_sweep` | Beat — `EVILFLOWERS_DECIDER_SUBJECT_SCHEDULE` (03:05 when the URL is set) | Suggests an MDT subject for entries with at most one: filed above `subject.upper`, a review-queue row (Django admin → Subject suggestions, accept / reject) in between, skipped below (#191). |
 | `apps.dataverse.tasks.resume_workflow` | Dispatched after a Dataverse prepublish webhook | Calls the Dataverse workflow-resume endpoint with backoff (controlled by `DATAVERSE_RESUME_WORKFLOW*`). |
 
 The full beat schedule is built in `evil_flowers_catalog/celery.py`. The backup job only gets registered when both `EVILFLOWERS_BACKUP_DESTINATION` and `EVILFLOWERS_BACKUP_SCHEDULE` are set.
