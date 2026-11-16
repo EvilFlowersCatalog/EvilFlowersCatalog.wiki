@@ -19,6 +19,7 @@ This page lists the Django management commands shipped with the project. Run any
 | [`check_production_mode`](#check_production_mode) | Smoke-test that the LCP production-mode patch is applied. |
 | [`reindex_search`](#reindex_search) | Text search configurations, full-text index and BM25 index of every entry. |
 | [`embed_entries`](#embed_entries) | Entry vectors for semantic search through `tei-embed`. |
+| [`enrich_from_isbn`](#enrich_from_isbn) | Fill missing authors, publisher and year from the ISBN (#202). |
 | [`dataverse_prepublish_debug`](#dataverse_prepublish_debug) | Replay a Dataverse prepublish webhook locally. |
 | [`compile_templates`](#compile_templates) | Validate every MJML notification template. |
 | [`test_notification`](#test_notification) | Send a single notification of a given type to a user. |
@@ -255,6 +256,49 @@ python manage.py embed_entries --catalog stu
 | `--batch` | `64` | Entries per round of TEI calls. |
 
 `reindex_acquisitions` was removed with the search-service (IP-021).
+
+---
+
+## enrich_from_isbn
+
+#202. Fills authors, publisher and year (`published_at`) of entries that have an ISBN but lack any of them, from
+`EVILFLOWERS_ISBN_METADATA_SERVICES` (free services, tried in order). Only empty fields are filled: a value a
+librarian entered is never replaced, and authors are added only to an entry without any. A missing citation is
+stored as BibTeX too. ISBNs stored as `urn:isbn:…`, hyphenated or ISBN-10 are normalised first. isbnlib does not
+tell editors from authors, and `EntryAuthor` has no role, so editors of an edited volume become its authors.
+
+```bash
+python manage.py enrich_from_isbn --catalog stu --dry-run
+python manage.py enrich_from_isbn --entry <uuid>
+```
+
+| Argument | Default | Description |
+|---|---|---|
+| `--catalog` | all | One catalog by `url_name` or id. |
+| `--entry` | all | One entry by id. |
+| `--limit` | none | Stop after this many lookups. |
+| `--dry-run` | off | Print what would be filled; write nothing. |
+| `--delay` | `EVILFLOWERS_ISBN_METADATA_DELAY` | Seconds between lookups. |
+
+---
+
+## reband_paragraphs
+
+#208. Re-bands paragraphs of active runs from their stored kind (`decision`) and probability with the `paragraph`
+rule of `EVILFLOWERS_DECIDER_BANDS` (or `--thresholds`), without re-extraction. Passage search and the assistant
+follow at once; run `link_extraction --steps similarity --steps graph` (or wait for the weekly similarity rebuild
+and the nightly graph rebuild) for section similarity and the graph. Refuses to run without a `paragraph` rule.
+
+```bash
+python manage.py reband_paragraphs --dry-run
+python manage.py reband_paragraphs --thresholds '{"paragraph": {"hide": ["references", "toc"], "upper": 0.9}}'
+```
+
+| Argument | Default | Description |
+|---|---|---|
+| `--entry` | all | One publication by id. |
+| `--thresholds` | `EVILFLOWERS_DECIDER_BANDS` | JSON in the same shape, to try values first. |
+| `--dry-run` | off | Count the changes per kind and band; write nothing. |
 
 ---
 

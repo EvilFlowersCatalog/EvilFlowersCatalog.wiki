@@ -75,6 +75,32 @@ All settings live in `evil_flowers_catalog/settings/base.py` and are read throug
 | `EVILFLOWERS_BASE_URL` | ✔ | falls back to `EVILFLOWERS_READIUM_BASE_URL` | Public base URL used to build absolute links in notification e-mails (claim links, `.lcpl` downloads). Must be the public https origin; `readium.W001` warns at startup when it is loopback while notifications are enabled. |
 | `EVILFLOWERS_ALLOWED_IP_RANGES` | ✔ | unset (disabled) | Comma-separated CIDRs that may download acquisitions. Empty disables IP gating. |
 
+## Metadata by ISBN (#202)
+
+| Setting | Env | Default | Description |
+|---|---|---|---|
+| `EVILFLOWERS_ISBN_METADATA_SERVICES` | ✔ | `openl,goob,wiki` | isbnlib services asked in order for authors, publisher and year (Open Library, Google Books without a key, Wikipedia). Free services only. Used by `evilflowers_metadata_fetch` and `enrich_from_isbn`. |
+| `EVILFLOWERS_ISBN_METADATA_DELAY` | ✔ | `1.0` | Seconds `enrich_from_isbn` waits between two lookups. |
+
+## Decision model rules (#203, #205–#208)
+
+`EVILFLOWERS_DECIDER_BANDS` (JSON) holds one rule per task. Every rule stays empty until calibration (knowledge#65); until then nothing is hidden or re-ranked, and every answer is still stored.
+
+| Rule | Shape | Effect |
+|---|---|---|
+| `figure`, `table` | `{"hide": [...], "upper": 0.9, "lower": 0.6}` | Region bands (#189). With thresholds, figure search sorts `review` after `keep`, and tables use their score as a tie-break (#205). |
+| `edge` | `{"hide": ["none"], "upper": 0.9}` | Hides unrelated section pairs (#190). A relation whose p ≥ `upper` multiplies its pair's similarity by `EVILFLOWERS_DECIDER_RELATION_WEIGHTS` (#203). |
+| `paragraph` | `{"hide": ["references", "toc", "legal", "running_head"], "upper": 0.9, "lower": 0.6}` | Hidden paragraphs stay in the reader but leave passage search, the assistant, section similarity and summaries. `manage.py reband_paragraphs` applies a changed rule (#208). |
+| `mention`, `shows` | `{"upper": 0.9}` (hides `named` / `no` by default) | Keeps `MENTIONS` / `SHOWS` edges out of the graph (#206). |
+| `harvest_match` | — | Not read yet: harvest match suggestions always wait for a librarian (#207). |
+
+| Setting | Env | Default | Description |
+|---|---|---|---|
+| `EVILFLOWERS_DECIDER_RELATION_WEIGHTS` | ✔ | `{}` | JSON factors per relation (`same`, `pre`, `example`, `loose`) applied in `related_sections` above the `edge` threshold. |
+| `EVILFLOWERS_DECIDER_MENTION_SCHEDULE` | ✔ | `45 2 * * *` with a decider URL | Beat job `decider-mention-sweep` (#206). Empty turns it off. |
+| `EVILFLOWERS_DECIDER_MENTION_LIMIT` | ✔ | `2000` | `MENTIONS` pairs and `SHOWS` pairs asked per night, each. |
+| `EVILFLOWERS_DECIDER_MATCH_CANDIDATES` | ✔ | `5` | Candidate entries offered to the decider for a harvested record with no shared identifier (#207). |
+
 ## Acquisitions
 
 | Setting | Env | Default | Description |

@@ -15,7 +15,7 @@ The `Entry.config` JSON column is validated against the `EntryConfig` `TypedDict
 | `evilflowers_viewer_print` | `true` | Controls whether the EvilFlowers Viewer exposes the print button. |
 | `evilflowers_render_type` | `"document"` | `"document"` — single-shot download; `"page"` — page-by-page rendering. |
 | `evilflowers_share_enabled` | `true` | Allows users to share their `UserAcquisition` instances with other users. |
-| `evilflowers_metadata_fetch` | `false` | When `true`, EvilFlowers attempts to fetch BibTeX metadata from external identifier providers on save. |
+| `evilflowers_metadata_fetch` | `false` | When `true`, the first save of an entry with an ISBN and no citation looks the ISBN up (`EVILFLOWERS_ISBN_METADATA_SERVICES`, free services only) and stores its BibTeX `citation`, and fills authors, publisher and year where they are empty (#202). Values a librarian entered are never replaced; authors are added only to an entry without any. A failing service is logged and the save goes on. Existing entries: `manage.py enrich_from_isbn`. |
 | `evilflowers_ip_block` | `false` | Restrict downloads to `EVILFLOWERS_ALLOWED_IP_RANGES` for this entry. |
 | `readium_enabled` | `false` | Activate the Readium LCP pipeline — uploads will be encrypted and licensable. See [Readium LCP Integration](Readium-LCP-Integration.md). |
 | `readium_amount` | `1` | Maximum number of *active* licenses concurrently held against this entry. Must be ≥ 1. |
