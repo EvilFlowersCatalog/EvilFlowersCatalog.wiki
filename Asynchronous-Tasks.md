@@ -187,7 +187,11 @@ never with a static service API key (#169).
 
 Retry is applying again: an unchanged spec on a job still on its way changes nothing, and on a finished
 job it runs again. Cancel is `desired_state: cancelled`. Re-encrypting is applying `readium.encrypt` with
-`{reencrypt: true}`; active loans block it until they end, unless `force`. Administrators only. The MCP
+`{reencrypt: true}`; active loans block it until they end, unless `force`. Re-running only the
+unfinished steps of a failed extraction run is applying `extraction.run` with `{"steps": ["paragraphs",
+"tables"]}` (#183, behind `EVILFLOWERS_EXTRACTION_STEP_RERUN`): every step that is not done must be named,
+the finished steps keep their results, and `?dry_run=true` lists the step jobs that are sent again; the job
+detail's `extraction_run.missing_steps` names the steps to pass. Administrators only. The MCP
 server offers `list_jobs`, `get_job`, `list_job_kinds` and `apply_job`.
 `GET/POST /readium/v1/entries/{id}/encryption` and the MCP encryption tools are deprecated adapters
 over the facade (IP-031 Q11).

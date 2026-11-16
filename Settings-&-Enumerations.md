@@ -111,6 +111,7 @@ Cron expressions are in UTC (`m h dom mon dow`). An empty value turns the beat j
 | `EVILFLOWERS_POST_PROCESS_SWEEP_BATCH` | ✔ | `4` | Post-processing runs in flight at most. Each embeds figures through TEI. |
 | `EVILFLOWERS_POST_PROCESS_MAX_ATTEMPTS` | ✔ | `3` | Runs of one run's post-processing before its job is `failed`. The sweep then skips it until a manual apply or a new `POST_PROCESS_VERSION`. |
 | `EVILFLOWERS_SIMILARITY_REBUILD_SCHEDULE` | ✔ | `20 4 * * 0` | Beat job `extraction-similarity-rebuild` (#155). It recomputes every cross-book section pair with one set of per-language means, weekly, before `graph-rebuild` re-projects `SIMILAR_TO`. |
+| `EVILFLOWERS_EXTRACTION_STEP_RERUN` | ✔ | `0` (off) | Lets `extraction.run` take `{"steps": [...]}` and re-run only the unfinished steps of a failed run, keeping the finished ones (#183). Turn on only with an analyzer that supports the `steps` kwarg: an older one ignores it, its full `/start` is refused (409) and the run stays failed. Off: the spec is refused with a reason. |
 
 ## Event broker
 
