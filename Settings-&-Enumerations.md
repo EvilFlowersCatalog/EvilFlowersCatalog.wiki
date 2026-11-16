@@ -8,6 +8,9 @@ All settings live in `evil_flowers_catalog/settings/base.py` and are read throug
 |---|---|---|---|
 | `SECRET_KEY` | ✔ | — | Django secret key. **Required in production.** |
 | `INSTANCE_NAME` | ✔ | `evilflowers.local` | Display name surfaced in error pages and OpenAPI metadata. |
+| `EVILFLOWERS_STATUS_SUPERVISOR` | | `true` | `/api/v1/status` also asks supervisord and answers 503 unless every process is RUNNING. Set `false` on Kubernetes (`catalog_split`), where gunicorn and Celery run in their own pods without supervisord (#195). The database, broker and storage checks run either way. |
+| `EVILFLOWERS_STATUS_SUPERVISOR_SOCKET` | | `/tmp/supervisor.sock` | supervisord's XML-RPC socket. |
+| `EVILFLOWERS_STATUS_TIMEOUT` | | `2.0` | Seconds the status endpoint's broker check waits for a connection. |
 | `ALLOWED_HOSTS` | ✔ | `localhost` | `;`-separated hostnames. |
 | `SECURE_SSL_REDIRECT` | ✔ | `0` | Force HTTPS redirects when `1`. |
 | `MEDIA_ROOT` | ✔ | `{BASE_DIR}/media` | Local media directory. |
@@ -191,6 +194,12 @@ Search runs in PostgreSQL; the search-service and `SEARCH_SERVICE_*` are gone.
 | `EVILFLOWERS_SEARCH_RRF_K` | `60` | RRF constant. |
 | `EVILFLOWERS_SEARCH_TRIGRAM_THRESHOLD` | `0.45` | Typo fallback: trigram word similarity of title/author. |
 | `EVILFLOWERS_SEARCH_SUGGEST_THRESHOLD` | `0.3` | `did_you_mean`: similarity of a suggested word. |
+| `EVILFLOWERS_SEARCH_PASSAGE_WORD_WEIGHT` | `1.0` | Passage search (#188 option C): weight of the word channel in the passage fusion (vectors: 1.0). |
+| `EVILFLOWERS_SEARCH_PASSAGE_RERANK_URL` | empty (off) | Passage search (#188 option B): `tei-rerank` base URL (bge-reranker-v2-m3). When set, the best fused paragraphs are reordered by the cross-encoder and a passage's `score` is its relevance; a failure or timeout leaves the fused order. Leave empty until `assistant_eval retrieval --rerank-url …` has measured it. |
+| `EVILFLOWERS_SEARCH_PASSAGE_RERANK_API_KEY` | `EVILFLOWERS_EMBEDDING_API_KEY` | Bearer key of `tei-rerank`. |
+| `EVILFLOWERS_SEARCH_PASSAGE_RERANK_HOST` | empty | `Host` header for the Compose path (`rerank.elvira.internal`). |
+| `EVILFLOWERS_SEARCH_PASSAGE_RERANK_CANDIDATES` | `30` | Fused paragraphs sent to the reranker (one batch per search). |
+| `EVILFLOWERS_SEARCH_PASSAGE_RERANK_TIMEOUT` | `3.0` | Seconds the reranker may take before the fused order stands. |
 
 ## Ratings and reviews (IP-023)
 
@@ -230,6 +239,7 @@ Application-level cache lifetimes (Redis keys prefixed with `evilflowers:`). Val
 | `EVILFLOWERS_BACKUP_PGHOST` / `EVILFLOWERS_BACKUP_PGPORT` | Direct PostgreSQL host and port for `pg_dump`, past PgBouncer. Unset: `PGHOST` / `PGPORT`. |
 | `EVILFLOWERS_BACKUP_EXCLUDE_TABLE_DATA` | Comma-separated table patterns whose rows `pg_dump` skips (`--exclude-table-data`); the schema stays. E.g. `extraction_*` where extraction results can be re-derived. Unset: everything. |
 | `EVILFLOWERS_BACKUP_SCHEDULE` | Cron expression (`m h dom mon dow`) controlling the backup beat job. |
+| `EVILFLOWERS_BACKUP_TIME_LIMIT` | Hard limit of the `backup` task in seconds (default `10800`, 3 h). It overrides `CELERY_TASK_TIME_LIMIT` for this task and is also the jobs sweeper's `lost` threshold. Prod (~26 GiB) uses `21600`. |
 | `EVILFLOWERS_BACKUP_DESTINATION` | Backup target — local path or `s3://bucket/prefix`. |
 | `EVILFLOWERS_BACKUP_S3_HOST` | S3 endpoint for the destination strategy. |
 | `EVILFLOWERS_BACKUP_S3_ACCESS_KEY` | Access key for the backup bucket. |
