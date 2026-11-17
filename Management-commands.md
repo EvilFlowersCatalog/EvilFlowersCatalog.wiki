@@ -261,11 +261,14 @@ python manage.py embed_entries --catalog stu
 
 ## enrich_from_isbn
 
-#202. Fills authors, publisher and year (`published_at`) of entries that have an ISBN but lack any of them, from
-`EVILFLOWERS_ISBN_METADATA_SERVICES` (free services, tried in order). Only empty fields are filled: a value a
-librarian entered is never replaced, and authors are added only to an entry without any. A missing citation is
-stored as BibTeX too. ISBNs stored as `urn:isbn:…`, hyphenated or ISBN-10 are normalised first. isbnlib does not
-tell editors from authors, and `EntryAuthor` has no role, so editors of an edited volume become its authors.
+#202. Fills authors, publisher and year (`published_at`) of entries that have an ISBN but lack any of them. It asks
+the provider queue `EVILFLOWERS_ISBN_METADATA_SERVICES` in order (Crossref, Open Library, Slovak National Library,
+Google Books), continuing past a match until every field the entry lacks has a value. Each output line names the
+providers that contributed and what is still missing. Only empty fields are filled: a value a librarian entered is
+never replaced, and authors are added only to an entry without any. A missing citation is stored as BibTeX too.
+ISBNs stored as `urn:isbn:…`, hyphenated or ISBN-10 are normalised first. Crossref and the Slovak National Library
+tell editors from authors (reviewers and illustrators are left out). `EntryAuthor` has no role, so an edited volume
+without authors gets its editors as authors.
 
 ```bash
 python manage.py enrich_from_isbn --catalog stu --dry-run

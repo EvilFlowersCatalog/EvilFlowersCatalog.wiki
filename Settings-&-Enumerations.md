@@ -79,8 +79,12 @@ All settings live in `evil_flowers_catalog/settings/base.py` and are read throug
 
 | Setting | Env | Default | Description |
 |---|---|---|---|
-| `EVILFLOWERS_ISBN_METADATA_SERVICES` | ✔ | `openl,goob,wiki` | isbnlib services asked in order for authors, publisher and year (Open Library, Google Books without a key, Wikipedia). Free services only. Used by `evilflowers_metadata_fetch` and `enrich_from_isbn`. |
-| `EVILFLOWERS_ISBN_METADATA_DELAY` | ✔ | `1.0` | Seconds `enrich_from_isbn` waits between two lookups. |
+| `EVILFLOWERS_ISBN_METADATA_SERVICES` | ✔ | `crossref,openlibrary,snk,googlebooks` | Provider queue, asked in order. Each field takes the first provider's value, and the queue continues past a match while a field the entry lacks is still empty. `crossref` (keeps editors apart), `openlibrary`, `snk` (Slovak National Library, Z39.50), `googlebooks` (only with a key); isbnlib's `openl`, `goob`, `wiki` are still accepted. Used by `evilflowers_metadata_fetch` and `enrich_from_isbn`. |
+| `EVILFLOWERS_ISBN_METADATA_DELAY` | ✔ | `1.0` | Seconds `enrich_from_isbn` waits between two entries. |
+| `EVILFLOWERS_ISBN_METADATA_TIMEOUT` | ✔ | `10` | Seconds one provider may take (HTTP request or Z39.50 session). |
+| `EVILFLOWERS_CROSSREF_MAILTO` | ✔ | empty | Contact address sent to Crossref (its "polite pool"). |
+| `EVILFLOWERS_GOOGLE_BOOKS_API_KEY` | ✔ | empty | Google Books API key (1Password "Elvira – Google Books API"). Without it `googlebooks` is skipped: keyless requests get a daily quota of 0. |
+| `EVILFLOWERS_SNK_Z3950` | ✔ | `z3950.snk.sk:1111/clas01` | Slovak National Library union catalogue, `host:port/database`. Needs outbound TCP 1111. |
 
 ## Decision model rules (#203, #205–#208)
 
