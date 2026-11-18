@@ -26,14 +26,43 @@ Partial updates are supported on `PUT /api/v1/catalogs/{catalog_id}/entries/{ent
 
 An `Acquisition` is a single file attached to an entry (PDF, EPUB, ZIP, …). A `UserAcquisition` represents one user's access to a specific `Acquisition` — it's what `EVILFLOWERS_ENFORCE_USER_ACQUISITIONS=1` checks before serving downloads.
 
-### User acquisition modes
+### Reuse (IP-036)
 
-`EVILFLOWERS_USER_ACQUISITION_MODE` controls whether a single user can hold multiple `UserAcquisition` rows per entry:
+A personal `POST /api/v1/user-acquisitions` answers `303 See Other` (with `Location:` pointing at the existing row)
+when the user already holds a **live grant with the same acquisition and page range**, and creates one otherwise. A
+different `range` is a different grant. Shared grants are links and always new.
 
-- `single` (default): At most one `UserAcquisition` per (user, entry). `POST /api/v1/user-acquisitions` returns `HTTP 303 See Other` (with `Location:` pointing at the existing row) when a record is already present.
-- `multiple`: Any number of `UserAcquisition` rows per (user, entry). Each `POST` creates a fresh row.
+`EVILFLOWERS_USER_ACQUISITION_MODE` (`single`/`multiple`) was removed in IP-036; a deployment that still sets it gets
+a warning at start.
 
-The setting is read on every request, so it can be flipped without restarting the server.
+### Expiry and revocation
+
+A `UserAcquisition` with `expire_at` in the past opens nothing (#215):
+
+- downloads answer `410 Gone` with problem type `/user-acquisition-expired`, for every type, shared links included;
+- annotations, regions, extraction and the assistant refuse it;
+- it no longer counts as an own copy in the content gate.
+
+Its record (`GET /api/v1/user-acquisitions/<id>`) stays visible to its holder. An expired row is never reused: the
+next request creates a new one, and the old row stays as history.
+
+`DELETE /api/v1/user-acquisitions/<id>` revokes a grant by expiring it now (its holder, a manager of the entry's
+catalog, a superuser): `204`, and every read path refuses it from the next request, ranges of an open reading
+session included. Its annotations and history stay.
+
+A live grant stands on its own (IP-036 Q1): removing a reader from a catalog does not end their grants. To cut a
+reader off, revoke their grants **and** remove them from the catalog, otherwise they can `POST` a new grant.
+
+### Personalised copies (IP-036)
+
+`EVILFLOWERS_PERSONALISED_COPY_SCOPE` decides whose a personalised PDF is:
+
+- `reader` (default): one copy per reader and variant (page range, `?page=`, drawn annotations), shared by all their
+  grants and watermarked with the reader and a copy id. Re-opens never render again.
+- `grant`: one copy per grant, watermarked with the grant id (before IP-036).
+
+A new personal grant of a PDF is rendered ahead of its first download (`EVILFLOWERS_PERSONALISED_PRERENDER`). See
+`docs/files/streaming.md` for ranges, signed URLs and the database-free range path.
 
 ### Readium LCP entries
 

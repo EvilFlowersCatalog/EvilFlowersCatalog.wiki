@@ -110,7 +110,13 @@ All settings live in `evil_flowers_catalog/settings/base.py` and are read throug
 | Setting | Env | Default | Description |
 |---|---|---|---|
 | `EVILFLOWERS_ENFORCE_USER_ACQUISITIONS` | ✔ | `0` | When `1`, creating a `UserAcquisition` is required to download a file and `GET /api/v1/acquisitions/{id}` redirects with `HTTP 303 See Other`. |
-| `EVILFLOWERS_USER_ACQUISITION_MODE` | ✔ | `single` | `single` (only one `UserAcquisition` per (entry, user)) or `multiple`. See [Entries — Acquisitions](Entries.md#acquisitions). |
+| ~~`EVILFLOWERS_USER_ACQUISITION_MODE`~~ | — | — | Removed in IP-036: a live grant of the same acquisition and page range is reused. See [Entries — Acquisitions](Entries.md#acquisitions). |
+| `EVILFLOWERS_PERSONALISED_COPY_SCOPE` | ✔ | `reader` | `reader` (a personalised copy per reader and variant) or `grant` (a copy per grant). IP-036. |
+| `EVILFLOWERS_PERSONALISED_PRERENDER` | ✔ | `1` | Render a new personal grant's PDF copy in a worker before its first download. IP-036. |
+| `EVILFLOWERS_FILES_RANGE_FAST_PATH` | ✔ | `1` | Serve signed-URL ranges of a pinned reading session without the database; `0` = always the full path. IP-036. |
+| `EVILFLOWERS_FILES_SIGNED_URL_TTL` | ✔ | `21600` | Seconds a `stream_url` works (#214). |
+| `EVILFLOWERS_PERSONALISED_SHARED_BASE` | ✔ | `1` | Render readers' PDF copies from a shared normalised base (#214). |
+| `EVILFLOWERS_PERSONALISED_BASE_IDLE_HOURS` | ✔ | `168` | A shared base is evicted this long after its last use (#214). |
 
 ## Storage
 
