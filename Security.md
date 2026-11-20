@@ -150,6 +150,62 @@ Configuration is stored inside of the `auth_sources`.`content` database column. 
 - `USER_ATTR_MAP`: mapping between LDAP user and `users`,
 - `SUPERADMIN_GROUP`: if LDAP user is member of this group, the `users.is_superadmin` is set to `true`.
 - `CATALOGS`: dictionary of catalogs (key) with access mode (value) - creates records in `user_catalogs` table.
+- `GROUP_ATTR` (optional, default `memberOf`): attribute **of the user entry** whose values are the user's groups.
+- `PROXY_USER_DN`, `PROXY_USER_PASSWORD` (optional): service account. The user's DN is looked up with it, the
+  password is checked by a bind as that DN, and the profile is read on the service account again.
+- `GROUP_SEARCH` (optional): groups read from the **group entries**, see below.
+- `SUPERADMIN_REVOKE` (optional, default `false`): see below.
+
+Every group key is optional. A source without `GROUP_MAP` or `SUPERADMIN_GROUP` simply grants nothing.
+
+### Groups kept on the group entry (`GROUP_SEARCH`)
+
+Some directories have no `memberOf` overlay, and membership is stored only on the group entry, as
+`groupOfNames`/`member` or `posixGroup`/`memberUid`. For those, add `GROUP_SEARCH`. At login the catalog
+runs a subtree search of `BASE` with `FILTER` and takes the DNs of the matching entries as the user's groups.
+Only DNs are requested, no attributes.
+
+```json
+"GROUP_SEARCH": {
+  "BASE": "ou=Groups,dc=ku,dc=sk",
+  "FILTER": "(&(objectClass=groupOfNames)(member={user_dn}))"
+}
+```
+
+```json
+"GROUP_SEARCH": {
+  "BASE": "ou=Groups,dc=example,dc=com",
+  "FILTER": "(&(objectClass=posixGroup)(memberUid={username}))"
+}
+```
+
+- **Placeholders:** `{user_dn}` is the user's DN, from the profile entry or, in proxy mode, from the DN lookup.
+  `{username}` is the login name. Both are escaped (`ldap.filter.escape_filter_chars`).
+- **Connection:** the search runs on the connection already bound for the profile search. That is the service
+  account in proxy mode and the user in direct mode, so the bound identity must be allowed to read the groups.
+- **Which groups count:** the user's groups are the union of the `GROUP_ATTR` values and the found group DNs.
+  `GROUP_MAP` and `SUPERADMIN_GROUP` are applied to both.
+- **Matching:** `GROUP_ATTR` values match `GROUP_MAP` keys and `SUPERADMIN_GROUP` exactly, as before. Found
+  group DNs match ignoring case and spacing, so `CN=Admins, DC=SK` matches `cn=admins,dc=sk`.
+- **Failures:** if the search fails (directory error, timeout, a `GROUP_SEARCH` without `BASE`/`FILTER`, an
+  unknown placeholder), the failure is logged as a warning and the login continues with the `GROUP_ATTR`
+  groups only.
+- **Tracing:** the search appears as an `ldap search` CLIENT span with `evilflowers.ldap.purpose=groups` and
+  the number of groups found in `evilflowers.ldap.groups`. Group DNs are never recorded.
+- **Login-time only:** the nightly `sync_ldap_profiles` never searches groups and never changes roles.
+
+Without `GROUP_SEARCH`, nothing changes.
+
+### Revoking superuser (`SUPERADMIN_REVOKE`)
+
+By default a login only ever **grants** superuser: someone removed from `SUPERADMIN_GROUP` keeps the flag, and
+a superuser promoted by hand is never demoted. With `"SUPERADMIN_REVOKE": true`, a login whose groups do not
+contain `SUPERADMIN_GROUP` clears `is_superuser`. It never revokes:
+
+- when `SUPERADMIN_GROUP` is not set;
+- when the `GROUP_SEARCH` lookup failed, so a directory outage never demotes an administrator.
+
+Turn it on only when every superuser of the source is meant to come from the directory.
 
 # LCP passphrase
 
